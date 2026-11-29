@@ -206,6 +206,21 @@ App.startApp = async function(app)
         App.updateOne({ _id: app._id, pid: String(child.pid) }, { $unset: { pid: true } }).catch(() => null);
     });
 
+    // spawn failures (e.g. a missing shell) are only reported asynchronously, so wait until the process actually started
+    const started = await new Promise(resolve =>
+    {
+        child.once("spawn", () => resolve(true));
+        child.once("error", () => resolve(false));
+    });
+
+    if(!started)
+    {
+        if(processes.get(String(app._id)) === child)
+            processes.delete(String(app._id));
+        await App.updateOne({ _id: app._id }, { $unset: { pid: true } }).catch(() => null);
+        return;
+    }
+
     // store process id in the database
     await App.updateOne({ _id: app._id }, { pid: child.pid });
     Logger.log("info", "successfully started app", app.name);
