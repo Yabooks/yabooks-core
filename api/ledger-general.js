@@ -126,21 +126,26 @@ const { Business } = require("../models/business.js"), { Identity } = require(".
 // transactions, not with its square (as when matching every ledger transaction against all allocations of the business)
 const openItemStatusStages = (business, alternateLedgerFilter) => (
 [
-    // posting dates of the ledger transactions this one settles, i.e. its own allocations reference
+    // posting dates of the ledger transactions this one settles, i.e. its own allocations reference; without allocations, an id
+    // that does not exist is looked up, as an empty list would look up all documents without ledger transactions (null)
+    { $set: { allocation_target_ids: { $cond: [
+        { $gt: [ { $size: { $ifNull: [ "$open_item_allocations", [] ] } }, 0 ] },
+        "$open_item_allocations.ledger_transaction",
+        [ new mongoose.Types.ObjectId("000000000000000000000000") ]
+    ] } } },
     { $lookup: { from: Document.collection.collectionName, as: "allocation_targets",
-        localField: "open_item_allocations.ledger_transaction", foreignField: "ledger_transactions._id",
+        localField: "allocation_target_ids", foreignField: "ledger_transactions._id",
         let: { targets: { $ifNull: [ "$open_item_allocations.ledger_transaction", [] ] } }, pipeline: [
-            { $match: { business, posted: true } },
             { $unwind: "$ledger_transactions" },
             { $match: { $expr: { $in: [ "$ledger_transactions._id", "$$targets" ] } } },
-            { $replaceRoot: { newRoot: { _id: "$ledger_transactions._id", posting_date: "$ledger_transactions.posting_date" } } }
+            { $replaceRoot: { newRoot: { _id: "$ledger_transactions._id", posting_date: "$ledger_transactions.posting_date", business: "$business", posted: "$posted" } } },
+            { $match: { business, posted: true } } // after reshaping, so that it does not lure the query planner away from the index on the ids
         ] } },
 
     // allocations of other ledger transactions settling this one
     { $lookup: { from: Document.collection.collectionName, as: "allocations_of_others",
         localField: "_id", foreignField: "ledger_transactions.open_item_allocations.ledger_transaction",
         let: { target: "$_id" }, pipeline: [
-            { $match: { business, posted: true } },
             { $unwind: "$ledger_transactions" },
             { $match: alternateLedgerFilter },
             { $unwind: "$ledger_transactions.open_item_allocations" },
@@ -149,8 +154,12 @@ const openItemStatusStages = (business, alternateLedgerFilter) => (
                 holder: "$ledger_transactions._id",
                 holder_posting_date: "$ledger_transactions.posting_date",
                 type: "$ledger_transactions.open_item_allocations.type",
-                amount: "$ledger_transactions.open_item_allocations.amount"
-            } } }
+                amount: "$ledger_transactions.open_item_allocations.amount",
+                business: "$business",
+                posted: "$posted"
+            } } },
+            { $match: { business, posted: true } }, // after reshaping, see above
+            { $unset: [ "business", "posted" ] }
         ] } },
 
     // relations to other ledger transactions, seen from this ledger transaction: allocated_by_this means this ledger transaction
@@ -168,7 +177,7 @@ const openItemStatusStages = (business, alternateLedgerFilter) => (
             allocated_by_this: false, posting_date: "$$this.holder_posting_date"
         } } }
     ] } } },
-    { $unset: [ "allocation_targets", "allocations_of_others" ] },
+    { $unset: [ "allocation_target_ids", "allocation_targets", "allocations_of_others" ] },
 
     // own allocations reduce the open amount, allocations of others against this ledger transaction add to it
     { $set: { open_amount: { $cond: [ "$account.track_open_items", { $add: [
@@ -214,6 +223,13 @@ const offsetAccountStages = (inLedger) => (
     ] } } } } },
     { $unset: [ "document_ledger_transactions", "offset_ledger_transactions", "offset_account_details" ] }
 ]);
+
+// fields the enrichment of general ledger entries adds, replaces or removes (see the general ledger routes), and filters on
+// added data that are the same as filters on the entries before enrichment (lookups by id)
+const generalLedgerEnrichedFields = [ "account", "business_partner", "asset", "offset_accounts", "document_ledger_transactions",
+    "offset_ledger_transactions", "offset_account_details", "allocation_target_ids", "allocation_targets", "allocations_of_others",
+    "open_item_relations", "open_amount", "all_accruals", "accrued_by" ];
+const generalLedgerFilterAliases = { "account._id": "account", "business_partner._id": "business_partner", "asset._id": "asset" };
 
 // helpers for creating cancelation and accrual records: calendar days as "YYYY-MM-DD", amounts in cents to avoid rounding drift
 const toDay = (date) => !date ? null : date instanceof Date ? date.toISOString().slice(0, 10) : new Date(date.split("Z")[0] + "Z").toISOString().slice(0, 10);
@@ -307,17 +323,24 @@ module.exports = function(api)
                 } ] } } },
                 { $unset: [ "override_business_partner", "thumbnail", "type" ] },
                 { $project: { bytes: 0, ledger_transactions: 0, cost_transactions: 0, date: 0 } },
-                ...offsetAccountStages({ $eq: [ { $ifNull: [ "$$this.alternate_ledger", null ] }, null ] }),
-                { $lookup: { from: LedgerAccount.collection.collectionName, localField: "account", foreignField: "_id", as: "account" } },
-                { $unwind: "$account" },
-                { $lookup: { from: Identity.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "business_partner" } },
-                { $unwind: { path: "$business_partner", preserveNullAndEmptyArrays: true } },
-                { $lookup: { from: Asset.collection.collectionName, localField: "asset", foreignField: "_id", as: "asset" } },
-                { $unwind: { path: "$asset", preserveNullAndEmptyArrays: true } },
-                ...openItemStatusStages(new mongoose.Types.ObjectId(req.params.id), { "ledger_transactions.alternate_ledger": null }),
-                ...accrualStages(new mongoose.Types.ObjectId(req.params.id), { "ledger_transactions.alternate_ledger": null }),
-                { $sort: { "posting_date": 1 } }
-            ]));
+                { $match: { account: { $ne: null } } } // ledger transactions without account are dropped by the account lookup below
+            ], {
+                // added per ledger transaction, so only for the requested page unless filtered or sorted by the request
+                enrich: [
+                    ...offsetAccountStages({ $eq: [ { $ifNull: [ "$$this.alternate_ledger", null ] }, null ] }),
+                    { $lookup: { from: LedgerAccount.collection.collectionName, localField: "account", foreignField: "_id", as: "account" } },
+                    { $unwind: "$account" },
+                    { $lookup: { from: Identity.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "business_partner" } },
+                    { $unwind: { path: "$business_partner", preserveNullAndEmptyArrays: true } },
+                    { $lookup: { from: Asset.collection.collectionName, localField: "asset", foreignField: "_id", as: "asset" } },
+                    { $unwind: { path: "$asset", preserveNullAndEmptyArrays: true } },
+                    ...openItemStatusStages(new mongoose.Types.ObjectId(req.params.id), { "ledger_transactions.alternate_ledger": null }),
+                    ...accrualStages(new mongoose.Types.ObjectId(req.params.id), { "ledger_transactions.alternate_ledger": null })
+                ],
+                enrichedFields: generalLedgerEnrichedFields,
+                aliases: generalLedgerFilterAliases,
+                sort: { "posting_date": 1 }
+            }));
         }
         catch(x) { next(x) }
     });
@@ -382,17 +405,24 @@ module.exports = function(api)
                 } ] } }  },
                 { $unset: [ "override_business_partner", "thumbnail", "type" ] },
                 { $project: { bytes: 0, ledger_transactions: 0, cost_transactions: 0, date: 0 } },
-                ...offsetAccountStages({ $in: [ { $ifNull: [ "$$this.alternate_ledger", null ] }, [ null, { $literal: req.params.alternate_ledger } ] ] }),
-                { $lookup: { from: LedgerAccount.collection.collectionName, localField: "account", foreignField: "_id", as: "account" } },
-                { $unwind: "$account" },
-                { $lookup: { from: Identity.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "business_partner" } },
-                { $unwind: { path: "$business_partner", preserveNullAndEmptyArrays: true } },
-                { $lookup: { from: Asset.collection.collectionName, localField: "asset", foreignField: "_id", as: "asset" } },
-                { $unwind: { path: "$asset", preserveNullAndEmptyArrays: true } },
-                ...openItemStatusStages(new mongoose.Types.ObjectId(req.params.id), { $or: [ { "ledger_transactions.alternate_ledger": null }, { "ledger_transactions.alternate_ledger": req.params.alternate_ledger } ] }),
-                ...accrualStages(new mongoose.Types.ObjectId(req.params.id), { $or: [ { "ledger_transactions.alternate_ledger": null }, { "ledger_transactions.alternate_ledger": req.params.alternate_ledger } ] }),
-                { $sort: { "posting_date": 1 } }
-            ]));
+                { $match: { account: { $ne: null } } } // ledger transactions without account are dropped by the account lookup below
+            ], {
+                // added per ledger transaction, so only for the requested page unless filtered or sorted by the request
+                enrich: [
+                    ...offsetAccountStages({ $in: [ { $ifNull: [ "$$this.alternate_ledger", null ] }, [ null, { $literal: req.params.alternate_ledger } ] ] }),
+                    { $lookup: { from: LedgerAccount.collection.collectionName, localField: "account", foreignField: "_id", as: "account" } },
+                    { $unwind: "$account" },
+                    { $lookup: { from: Identity.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "business_partner" } },
+                    { $unwind: { path: "$business_partner", preserveNullAndEmptyArrays: true } },
+                    { $lookup: { from: Asset.collection.collectionName, localField: "asset", foreignField: "_id", as: "asset" } },
+                    { $unwind: { path: "$asset", preserveNullAndEmptyArrays: true } },
+                    ...openItemStatusStages(new mongoose.Types.ObjectId(req.params.id), { $or: [ { "ledger_transactions.alternate_ledger": null }, { "ledger_transactions.alternate_ledger": req.params.alternate_ledger } ] }),
+                    ...accrualStages(new mongoose.Types.ObjectId(req.params.id), { $or: [ { "ledger_transactions.alternate_ledger": null }, { "ledger_transactions.alternate_ledger": req.params.alternate_ledger } ] })
+                ],
+                enrichedFields: generalLedgerEnrichedFields,
+                aliases: generalLedgerFilterAliases,
+                sort: { "posting_date": 1 }
+            }));
         }
         catch(x) { next(x) }
     });
