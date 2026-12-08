@@ -2,6 +2,9 @@ const isoDateRegex = /(\d{4}-[01]\d-[0-3]\d)|(\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]
 const mongoose = require("mongoose");
 const { isSecretPath, filterOperators, assertSafeExpression, badRequest } = require("./sanitize.js");
 
+// stages that only filter or reshape records, cheap enough to be run twice (once for the page, once for the total)
+const simpleStages = [ "$match", "$project", "$set", "$addFields", "$unset" ];
+
 module.exports = async function(req, res, next)
 {
     // extract pagination information from request
@@ -95,18 +98,21 @@ module.exports = async function(req, res, next)
             if(sort && (typeof sort !== "string" || sort.startsWith("$") || isSecretPath(sort)))
                 throw badRequest("invalid sort field");
 
+        // sorting does not change the number of records, so the count below leaves it out
+        const sortStages = [];
+
         if(req.query.sort_asc)
         {
             let sort = { $sort: {} };
             sort.$sort[req.query.sort_asc] = 1;
-            pipeline.push(sort);
+            sortStages.push(sort);
         }
 
         if(req.query.sort_desc)
         {
             let sort = { $sort: {} };
             sort.$sort[req.query.sort_desc] = -1;
-            pipeline.push(sort);
+            sortStages.push(sort);
         }
 
         if(req.query.q) // ?q={}
@@ -135,17 +141,36 @@ module.exports = async function(req, res, next)
             pipeline.push({ $match: query });
         }
 
-        // only the requested page is collected, so that large collections stay within the memory and document size limits
-        let result = await model.aggregate([ ...pipeline, { $facet: {
-            data: [ { $skip: req.pagination.skip }, { $limit: req.pagination.limit } ],
-            total: [ { $count: "total" } ]
-        } } ]).allowDiskUse(true);
+        // pipelines doing more than filtering and reshaping (e.g. $unwind, $lookup, $group) are run once, collecting
+        // only the requested page, so that large collections stay within the memory and document size limits
+        if(!pipeline.every(stage => Object.keys(stage).every(op => simpleStages.includes(op))))
+        {
+            const result = await model.aggregate([ ...pipeline, ...sortStages, { $facet: {
+                data: [ { $skip: req.pagination.skip }, { $limit: req.pagination.limit } ],
+                total: [ { $count: "total" } ]
+            } } ]).allowDiskUse(true);
+
+            return {
+                skip: req.pagination.skip,
+                limit: req.pagination.limit,
+                data: result[0]?.data ?? [],
+                total: result[0]?.total[0]?.total ?? 0
+            };
+        }
+
+        // simple pipelines query the page and the total separately (in parallel): in a single $facet, every matching
+        // record would have to be read to collect the page, whereas separately the page is read via $skip/$limit along
+        // an index and the count can be answered from the index alone (e.g. the documents of a business)
+        const [ data, total ] = await Promise.all([
+            model.aggregate([ ...pipeline, ...sortStages, { $skip: req.pagination.skip }, { $limit: req.pagination.limit } ]).allowDiskUse(true),
+            model.aggregate([ ...pipeline, { $count: "total" } ]).allowDiskUse(true)
+        ]);
 
         return {
             skip: req.pagination.skip,
             limit: req.pagination.limit,
-            data: result[0]?.data ?? [],
-            total: result[0]?.total[0]?.total ?? 0
+            data,
+            total: total[0]?.total ?? 0
         };
     };
 

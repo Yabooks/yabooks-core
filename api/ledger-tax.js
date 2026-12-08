@@ -2,6 +2,13 @@ const mongoose = require("mongoose");
 const { LedgerAccount } = require("../models/account.js"), { CostCenter, Article, Store } = require("../models/costcenter.js");
 const { Document, calendarDayParameter } = require("../models/document.js"), { Business } = require("../models/business.js"), { TaxCode } = require("../models/taxcode.js");
 
+// pre-filter on the posting period, placed right after the business' match: only documents holding a ledger transaction
+// of the period are looked at, read along the index on business, posted and posting date; the ledger transactions are
+// filtered by the same conditions after unwinding, so the result is the same as without
+const postingPeriodFilter = (date_conditions) => date_conditions.length === 0 ? [] : [ { $match: { ledger_transactions: { $elemMatch: {
+    posting_date: Object.assign({}, ...date_conditions.map(condition => condition["ledger_transactions.posting_date"]))
+} } } } ];
+
 module.exports = function(api)
 {
     /**
@@ -125,6 +132,7 @@ module.exports = function(api)
             [
                 // get all tax ledger transactions
                 { $match: { business: new mongoose.Types.ObjectId(req.params.id), posted: true } },
+                ...postingPeriodFilter(date_conditions),
                 { $lookup: { from: Business.collection.collectionName, localField: "business", foreignField: "_id", as: "business" } },
                     { $unwind: { path: "$business", preserveNullAndEmptyArrays: true } },
                 { $unwind: "$ledger_transactions" },
@@ -149,6 +157,7 @@ module.exports = function(api)
                     { $match: {
                         business: new mongoose.Types.ObjectId(req.params.id),
                         posted: true } },
+                    ...postingPeriodFilter(date_conditions),
                     { $lookup: { from: Business.collection.collectionName, localField: "business", foreignField: "_id", as: "business" } },
                         { $unwind: { path: "$business", preserveNullAndEmptyArrays: true } },
                     { $unwind: "$ledger_transactions" },
@@ -344,6 +353,7 @@ module.exports = function(api)
             [
                 // get all tax ledger transactions
                 { $match: { business: new mongoose.Types.ObjectId(req.params.id), posted: true } },
+                ...postingPeriodFilter(date_conditions),
                 { $lookup: { from: Business.collection.collectionName, localField: "business", foreignField: "_id", as: "business" } },
                     { $unwind: { path: "$business", preserveNullAndEmptyArrays: true } },
                 { $unwind: "$ledger_transactions" },
@@ -368,6 +378,7 @@ module.exports = function(api)
                     { $match: {
                         business: new mongoose.Types.ObjectId(req.params.id),
                         posted: true } },
+                    ...postingPeriodFilter(date_conditions),
                     { $lookup: { from: Business.collection.collectionName, localField: "business", foreignField: "_id", as: "business" } },
                         { $unwind: { path: "$business", preserveNullAndEmptyArrays: true } },
                     { $unwind: "$ledger_transactions" },
@@ -441,8 +452,10 @@ module.exports = function(api)
                 // this flags postings on an otherwise tax-relevant account that are missing tax coding
                 { $lookup: { from: Document.collection.collectionName,
                     let: { account_id: "$_id" },
+                    localField: "_id", foreignField: "ledger_transactions.account", // documents with a transaction on the account, via index
                     pipeline: [
                         { $match: { business: new mongoose.Types.ObjectId(req.params.id), posted: true } },
+                        ...postingPeriodFilter(date_conditions),
                         { $unwind: "$ledger_transactions" },
                         { $match: { $expr: { $eq: [ "$ledger_transactions.account", "$$account_id" ] } } },
                         { $match: { $and: [
@@ -630,6 +643,7 @@ module.exports = function(api)
             const legPipeline = (codeField, subCodeField, kind) =>
             [
                 { $match: { business: new mongoose.Types.ObjectId(req.params.id), posted: true } },
+                ...postingPeriodFilter(date_conditions),
                 { $lookup: { from: Business.collection.collectionName, localField: "business", foreignField: "_id", as: "business" } },
                     { $unwind: { path: "$business", preserveNullAndEmptyArrays: true } },
                 { $unwind: "$ledger_transactions" },
