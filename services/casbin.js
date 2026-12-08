@@ -25,13 +25,27 @@ function getEnforcer()
     });
 }
 
+// database the adapter used by default before the policies were moved into the application's database
+const LEGACY_DATABASE = "casbindb";
+const COLLECTION = "casbin";
+
 async function createEnforcer()
 {
+    // keep the policies in the same database as all other data (the adapter would use a separate "casbindb" otherwise),
+    // so that they are covered by dumps and backups and several installations can share one server; the database is
+    // the one mongoose uses, i.e. the one named in the connection string (or mongoose's default if none is named)
+    const connection = require("./connector.js").connection;
+    await connection.asPromise();
+    const database = connection.db.databaseName;
+
     const adapter = await MongoAdapter.newAdapter(
     {
         uri: require("./config.js").mongoUri(),
-        collection: "casbin",
+        database,
+        collection: COLLECTION,
     });
+
+    await migrateLegacyPolicies(adapter, database);
 
     // the adapter (1.3.0) deletes by a filter that includes fresh createdAt/updatedAt timestamps, so removals never
     // match a stored rule; fixed upstream (juicycleff/casbin-mongodb-adapter#26) but not released, so delete by fields only
@@ -58,6 +72,36 @@ async function createEnforcer()
         enforcer[key] = func.bind(enforcer);
 
     return enforcer;
+}
+
+/**
+ * copies the policies of installations that stored them in the separate database "casbindb" into the application's
+ * database, once: only if the application's database holds no policies yet; the old database is left untouched
+ */
+async function migrateLegacyPolicies(adapter, database)
+{
+    // secondary instances leave the migration to the primary one, which manages the policies
+    if(database === LEGACY_DATABASE || process.env.is_secondary_instance)
+        return;
+
+    const target = adapter.getCollection();
+    if(await target.estimatedDocumentCount() > 0)
+        return;
+
+    const legacy = adapter.mongoClient.db(LEGACY_DATABASE).collection(COLLECTION);
+    const rules = await legacy.find({}).toArray();
+    if(!rules.length)
+        return;
+
+    // rules keep their ids, so copying them twice (e.g. two primary instances starting at once) fails as duplicates
+    await target.insertMany(rules, { ordered: false }).catch(x =>
+    {
+        const errors = [].concat(x?.writeErrors ?? []);
+        if(!errors.length || !errors.every(e => e.code === 11000))
+            throw x;
+    });
+    require("./logger.js").Logger.log("info", `copied ${rules.length} permission rules from database "${LEGACY_DATABASE}" ` +
+        `to "${database}"; the database "${LEGACY_DATABASE}" is no longer used and can be dropped`);
 }
 
 /**
