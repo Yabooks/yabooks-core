@@ -2,6 +2,9 @@ const isoDateRegex = /(\d{4}-[01]\d-[0-3]\d)|(\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]
 const mongoose = require("mongoose");
 const { isSecretPath, filterOperators, assertSafeExpression, badRequest } = require("./sanitize.js");
 
+// stages that only filter or reshape records, cheap enough to be run twice (once for the page, once for the total)
+const simpleStages = [ "$match", "$project", "$set", "$addFields", "$unset" ];
+
 module.exports = async function(req, res, next)
 {
     // extract pagination information from request
@@ -77,7 +80,19 @@ module.exports = async function(req, res, next)
     req.ObjectId = mongoose.Types.ObjectId;
 
     // prepare method for aggregation pipeline stages for filtering, sorting and pagination
-    req.paginatedAggregatePipelineWithFilters = async (model, pipeline = []) =>
+    /**
+     * runs the pipeline with the filters, sorting and pagination of the request and returns the page with the total
+     * @param {Object[]} pipeline records to list
+     * @param {Object} [options]
+     * @param {Object[]} [options.enrich] stages adding data to each record without changing the number or order of records
+     *     (e.g. $lookup of related data); unless the request filters on added data or sorts, they are only run for the
+     *     records of the requested page
+     * @param {string[]} [options.enrichedFields] top level fields the enrich stages add, replace or remove
+     * @param {Object<string, string>} [options.aliases] filter fields on added data that are the same as a field of the
+     *     records before enrichment, e.g. { "account._id": "account" } after a $lookup of the account
+     * @param {Object} [options.sort] default sorting, e.g. { posting_date: 1 }
+     */
+    req.paginatedAggregatePipelineWithFilters = async (model, pipeline = [], { enrich = null, enrichedFields = [], aliases = {}, sort = null } = {}) =>
     {
         // parameters consumed by a route handler are set to undefined there (e.g. ?from= of balances), they are no filters
         const keywords = [ "skip", "limit", "sort_asc", "sort_desc", "q" ];
@@ -88,31 +103,31 @@ module.exports = async function(req, res, next)
         if(req.base_filters.length > 0)
             pipeline.unshift({ $match: { $and: [ ...req.base_filters ] } });
 
-        if(req.filters.length > 0)
-            pipeline.push({ $match: { $and: [ ...req.filters ] } });
-
         for(let sort of [ req.query.sort_asc, req.query.sort_desc ])
             if(sort && (typeof sort !== "string" || sort.startsWith("$") || isSecretPath(sort)))
                 throw badRequest("invalid sort field");
+
+        // sorting does not change the number of records, so the count below leaves it out
+        const sortStages = [];
 
         if(req.query.sort_asc)
         {
             let sort = { $sort: {} };
             sort.$sort[req.query.sort_asc] = 1;
-            pipeline.push(sort);
+            sortStages.push(sort);
         }
 
         if(req.query.sort_desc)
         {
             let sort = { $sort: {} };
             sort.$sort[req.query.sort_desc] = -1;
-            pipeline.push(sort);
+            sortStages.push(sort);
         }
 
+        let query = null;
         if(req.query.q) // ?q={}
         {
             // revive extended JSON dates and object IDs, e.g. { "date": { "$gte": { "$date": "2024-01-01T00:00" } } }
-            let query;
             try
             {
                 query = JSON.parse(String(req.query.q), (_, value) =>
@@ -132,20 +147,71 @@ module.exports = async function(req, res, next)
 
             // the filter must neither run javascript in the database nor be able to read out credentials
             assertSafeExpression(query);
-            pipeline.push({ $match: query });
         }
 
-        // only the requested page is collected, so that large collections stay within the memory and document size limits
-        let result = await model.aggregate([ ...pipeline, { $facet: {
-            data: [ { $skip: req.pagination.skip }, { $limit: req.pagination.limit } ],
-            total: [ { $count: "total" } ]
-        } } ]).allowDiskUse(true);
+        if(enrich)
+        {
+            // whether a filter might refer to data added by enrichment ($expr and the like are not looked into)
+            const refersToEnrichedData = (filter) => Object.entries(filter ?? {}).some(([ key, value ]) =>
+                [ "$and", "$or", "$nor" ].includes(key) ? Array.isArray(value) && value.some(refersToEnrichedData) :
+                key.startsWith("$") || (!(key in aliases) && enrichedFields.includes(key.split(".")[0])));
+
+            const withAliasesResolved = (filter) => Object.fromEntries(Object.entries(filter).map(([ key, value ]) =>
+                [ "$and", "$or", "$nor" ].includes(key) ? [ key, value.map(withAliasesResolved) ] : [ aliases[key] ?? key, value ]));
+
+            // only the records of the page are enriched, unless the request sorts or filters on added data
+            const filters = [ ...req.filters, ...(query ? [ query ] : []) ];
+            if(sortStages.length === 0 && !filters.some(refersToEnrichedData))
+            {
+                const filterStages = filters.length ? [ { $match: { $and: filters.map(withAliasesResolved) } } ] : [];
+                const [ data, total ] = await Promise.all([
+                    model.aggregate([ ...pipeline, ...filterStages, ...(sort ? [ { $sort: sort } ] : []),
+                        { $skip: req.pagination.skip }, { $limit: req.pagination.limit }, ...enrich ]).allowDiskUse(true),
+                    model.aggregate([ ...pipeline, ...filterStages, { $count: "total" } ]).allowDiskUse(true)
+                ]);
+
+                return { skip: req.pagination.skip, limit: req.pagination.limit, data, total: total[0]?.total ?? 0 };
+            }
+
+            pipeline.push(...enrich, ...(sort ? [ { $sort: sort } ] : []));
+        }
+
+        if(req.filters.length > 0)
+            pipeline.push({ $match: { $and: [ ...req.filters ] } });
+
+        if(query)
+            pipeline.push({ $match: query });
+
+        // pipelines doing more than filtering and reshaping (e.g. $unwind, $lookup, $group) are run once, collecting
+        // only the requested page, so that large collections stay within the memory and document size limits
+        if(!pipeline.every(stage => Object.keys(stage).every(op => simpleStages.includes(op))))
+        {
+            const result = await model.aggregate([ ...pipeline, ...sortStages, { $facet: {
+                data: [ { $skip: req.pagination.skip }, { $limit: req.pagination.limit } ],
+                total: [ { $count: "total" } ]
+            } } ]).allowDiskUse(true);
+
+            return {
+                skip: req.pagination.skip,
+                limit: req.pagination.limit,
+                data: result[0]?.data ?? [],
+                total: result[0]?.total[0]?.total ?? 0
+            };
+        }
+
+        // simple pipelines query the page and the total separately (in parallel): in a single $facet, every matching
+        // record would have to be read to collect the page, whereas separately the page is read via $skip/$limit along
+        // an index and the count can be answered from the index alone (e.g. the documents of a business)
+        const [ data, total ] = await Promise.all([
+            model.aggregate([ ...pipeline, ...sortStages, { $skip: req.pagination.skip }, { $limit: req.pagination.limit } ]).allowDiskUse(true),
+            model.aggregate([ ...pipeline, { $count: "total" } ]).allowDiskUse(true)
+        ]);
 
         return {
             skip: req.pagination.skip,
             limit: req.pagination.limit,
-            data: result[0]?.data ?? [],
-            total: result[0]?.total[0]?.total ?? 0
+            data,
+            total: total[0]?.total ?? 0
         };
     };
 
