@@ -1,4 +1,4 @@
-/* global getSelectedBusinessId, getUserLanguage, filters, loadTranslations, IdentityPicker, withConfirmation, describeWarning */
+/* global getSelectedBusinessId, getUserLanguage, filters, loadTranslations, IdentityPicker, LedgerSelect, withConfirmation, describeWarning */
 
 const val = (amount) => parseFloat(amount?.$numberDecimal ?? amount ?? 0);
 const isValidIsoDate = (str) => /^\d{4}-\d{2}-\d{2}$/.test(str ?? "") && !isNaN(new Date(str));
@@ -7,7 +7,7 @@ const messageOf = (x) => [ x?.response?.data?.error || x?.message || String(x), 
 
 let app = Vue.createApp(
 {
-    components: { IdentityPicker },
+    components: { IdentityPicker, LedgerSelect },
 
     data()
     {
@@ -32,11 +32,15 @@ let app = Vue.createApp(
 
     computed:
     {
+        consolidatedLedgers()
+        {
+            return [ ...new Set(this.allConsolidations.map(entry => entry.alternate_ledger)) ];
+        },
+
         // consolidation ledgers in use, or all alternate ledgers as long as there are none
         ledgers()
         {
-            const used = [ ...new Set(this.allConsolidations.map(entry => entry.alternate_ledger)) ];
-            return used.length ? used : this.business?.alternate_ledgers ?? [];
+            return this.consolidatedLedgers.length ? this.consolidatedLedgers : this.business?.alternate_ledgers ?? [];
         },
 
         consolidations()
@@ -290,9 +294,15 @@ let app = Vue.createApp(
             catch(x) { alert(messageOf(x)); }
         },
 
-        showBalances()
+        // shows another group, or the balances of the parent business alone for the same period
+        selectLedger({ consolidated, ledger })
         {
-            self.location = `/balances/?${new URLSearchParams({ from: this.from, until: this.until })}`;
+            if(!consolidated)
+                return self.location = `/balances/?${new URLSearchParams({ from: this.from, until: this.until, ...(ledger && { ledger }) })}`;
+
+            this.ledger = ledger ?? this.ledger;
+            this.message = null;
+            this.load();
         },
 
         openHelp()

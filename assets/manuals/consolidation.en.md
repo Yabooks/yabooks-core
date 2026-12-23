@@ -1,7 +1,7 @@
 # Consolidated Balances
 
 **Consolidated balances** combine the balances of a parent business and its subsidiaries and are the basis for consolidated financial statements.
-Select the parent business and open **Balances** → 🏢 **Group**.
+Select the parent business, open **Balances** and switch the field **Ledger** to the **consolidated balances**. If there are no subsidiaries yet, choose **Set up...** there.
 
 For each account you see
 
@@ -31,6 +31,15 @@ Record in the consolidation ledger of the parent:
 *  Minority interests: credit `80`
 
 This entry remains effective in the following years and must not be repeated.
+
+### Switching Between Ledgers
+With the field **Ledger** in the balances you can switch, for the same period, between
+
+*  the **general ledger**, i.e. the financial statements of the single business,
+*  an **alternate ledger**: the general ledger of the business *including* the records of the chosen ledger, and
+*  the **consolidated balances**: the parent, all subsidiaries and the consolidation entries.
+
+📋 shows the records of the chosen ledger, and marks those of the alternate ledger. Balances can only be reconciled in the general ledger.
 
 ## Adding a Subsidiary
 Click **add subsidiary** and enter the following:

@@ -1,15 +1,5 @@
 /* extends the styles of the balances */
 
-nav.menubar .date-field select
-{
-    font: inherit;
-    font-size: 0.95em;
-    padding: 4px 8px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, .8);
-}
-
 .container.consolidated
 {
     box-sizing: border-box;

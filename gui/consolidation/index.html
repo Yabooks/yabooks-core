@@ -7,16 +7,13 @@
         <script type="text/javascript" src="/js/vue/vue.js"></script>
         <script type="text/javascript" src="/_generic/session.js"></script>
         <script type="text/javascript" src="/_generic/filters.js"></script>
+        <script type="text/javascript" src="/_generic/ledger-select.js"></script>
         <script type="text/javascript" src="/_generic/confirmation.js"></script>
         <script type="text/javascript" src="/_generic/identity-picker.js"></script>
     </head>
     <body>
         <main id="app">
             <nav class="menubar">
-                <button class="menuitem" @click="showBalances()">
-                    <span class="icon">&#x2696;&#xFE0F;</span>
-                    <label>{{ $filters.translate("consolidation.single-balances") }}</label>
-                </button>
                 <button class="menuitem" @click="load('none')" :disabled="loading">
                     <span class="icon">&#x1F504;</span>
                     <label>{{ $filters.translate("balances.refresh") }}</label>
@@ -32,12 +29,8 @@
                         <span>{{ $filters.translate("balances.until") }}</span>
                         <input type="date" v-model="until" @change="load()" />
                     </label>
-                    <label class="date-field" v-if="ledgers.length">
-                        <span>{{ $filters.translate("consolidation.ledger") }}</span>
-                        <select v-model="ledger" @change="load()">
-                            <option v-for="name in ledgers" :value="name">{{ name }}</option>
-                        </select>
-                    </label>
+                    <ledger-select consolidated :ledgers="business?.alternate_ledgers ?? []" :consolidated-ledgers="consolidatedLedgers" :ledger="ledger"
+                        @select="selectLedger($event)"></ledger-select>
                 </div>
                 <button class="menuitem" @click="print()" :disabled="loading">
                     <span class="icon">&#x1F5A8;&#xFE0F;</span>

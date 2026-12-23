@@ -1,7 +1,7 @@
 # Konzernsalden
 
 **Konzernsalden** fassen die Salden eines Mutterunternehmens und seiner Tochterunternehmen zusammen und bilden so die Grundlage für den Konzernabschluss.
-Du erreichst sie über **Salden** → 🏢 **Konzern**, nachdem du das Mutterunternehmen ausgewählt hast.
+Wähle das Mutterunternehmen aus, öffne **Salden** und wechsle beim Feld **Buch** zu den **Konzernsalden**. Gibt es noch keine Tochterunternehmen, wähle dort **Einrichten...**
 
 Für jedes Konto siehst du
 
@@ -31,6 +31,15 @@ Im Konzernbuch des Mutterunternehmens wird gebucht:
 *  Fremde Anteile: `80` im Haben
 
 Diese Buchung wirkt auch in den Folgejahren weiter und ist nicht zu wiederholen.
+
+### Zwischen den Büchern wechseln
+Mit dem Feld **Buch** in den Salden wechselst du bei gleichem Zeitraum zwischen
+
+*  dem **Hauptbuch**, also dem Einzelabschluss,
+*  einem **alternativen Buch**: Hauptbuch des Unternehmens *einschließlich* der Buchungen im gewählten Buch, und
+*  den **Konzernsalden**: Mutterunternehmen, alle Tochterunternehmen und Konsolidierungsbuchungen.
+
+📋 zeigt die Buchungen des gewählten Buchs, jene aus dem alternativen Buch sind gekennzeichnet. Salden lassen sich nur im Hauptbuch abstimmen.
 
 ## Tochterunternehmen hinzufügen
 Klicke auf **Tochterunternehmen hinzufügen** und lege Folgendes fest:

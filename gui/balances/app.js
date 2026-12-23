@@ -1,4 +1,4 @@
-/* global getSelectedBusinessId, filters, ChartComponent, CurrencyInput, loadTranslations */
+/* global getSelectedBusinessId, filters, ChartComponent, CurrencyInput, LedgerSelect, loadTranslations */
 
 const shade = (rgba1, rgba2, steps, step) =>
 {
@@ -22,7 +22,7 @@ const isValidIsoDate = (str) => /^\d{4}-\d{2}-\d{2}$/.test(str ?? "") && !isNaN(
 
 let app = Vue.createApp(
 {
-    components: { ChartComponent, CurrencyInput },
+    components: { ChartComponent, CurrencyInput, LedgerSelect },
 
     data()
     {
@@ -31,6 +31,9 @@ let app = Vue.createApp(
             business_name: "",
             from: new Date().toISOString().substring(0, 10),
             until: new Date().toISOString().substring(0, 10),
+            ledger: null, // alternate ledger included in the balances, null for the default ledger only
+            alternate_ledgers: [],
+            consolidated_ledgers: [], // alternate ledgers with subsidiaries to consolidate
             profit: 0,
             profit_carried_forward: 0,
             currency: "USD",
@@ -87,13 +90,14 @@ let app = Vue.createApp(
                     this.dialog = null;
             });
 
-            // going back/forward in history restores the date range that was shown
+            // going back/forward in history restores the date range and ledger that were shown
             addEventListener("popstate", (event) =>
             {
                 if(event.state?.from && event.state?.until)
                 {
                     this.from = event.state.from;
                     this.until = event.state.until;
+                    this.ledger = event.state.ledger ?? null;
                     this.loadBalances("none");
                 }
             });
@@ -107,9 +111,12 @@ let app = Vue.createApp(
             const business = await axios.get(`/api/v1/businesses/${this.business_id}`);
             this.business_name = business.data.name;
             this.currency = business.data.default_currency;
+            this.alternate_ledgers = business.data.alternate_ledgers ?? [];
+            this.loadConsolidatedLedgers();
 
             // use the date range from the URL (e.g. after a reload), otherwise the current business year
             const params = new URLSearchParams(self.location.search);
+            this.ledger = this.alternate_ledgers.includes(params.get("ledger")) ? params.get("ledger") : null;
             if(isValidIsoDate(params.get("from")) && isValidIsoDate(params.get("until")))
             {
                 this.from = params.get("from");
@@ -148,10 +155,11 @@ let app = Vue.createApp(
                 this.from = isoDate(until.getUTCFullYear() - 1, until.getUTCMonth() + 1, until.getUTCDate() + 1);
             }
 
-            const params = new URLSearchParams({ from: this.from, until: this.until }).toString();
+            const period = { from: this.from, until: this.until };
+            const params = new URLSearchParams(this.ledger ? { ...period, ledger: this.ledger } : period).toString();
 
-            // remember the date range, so history.back() shows the same numbers again
-            const state = { from: this.from, until: this.until };
+            // remember the date range and ledger, so history.back() shows the same numbers again
+            const state = { ...period, ledger: this.ledger };
             if(historyMode === "push" && self.location.search.substring(1) !== params)
                 history.pushState(state, "", `?${params}`);
             else if(historyMode === "replace")
@@ -164,7 +172,9 @@ let app = Vue.createApp(
             let res;
             try
             {
-                res = await axios.get(`/api/v1/businesses/${this.business_id}/general-ledger-balances?${params}`);
+                // all accounts are needed for the profit to be right, not only the first page
+                const ledger = this.ledger ? `/${encodeURIComponent(this.ledger)}` : "";
+                res = await axios.get(`/api/v1/businesses/${this.business_id}/general-ledger-balances${ledger}`, { params: { ...period, limit: 10000 } });
             }
             catch(x)
             {
@@ -182,7 +192,8 @@ let app = Vue.createApp(
             this.loading = false;
             this.accounts = res.data.data;
             this.error = null;
-            this.loadReconciliationStatuses(loadId);
+            if(!this.ledger)
+                this.loadReconciliationStatuses(loadId);
             this.loadUnpostedCount(loadId);
 
             // calculate profit
@@ -207,17 +218,19 @@ let app = Vue.createApp(
                 "posting_date__gte": this.from,
                 "posting_date__lte": this.until
             });
+            if(this.ledger)
+                params.set("ledger", this.ledger);
             self.location = `/ledger/?${params}`;
         },
 
-        // unposted documents holding ledger transactions of the default ledger with an amount within the selected
+        // unposted documents holding ledger transactions of the ledgers shown with an amount within the selected
         // period, i.e. transactions that are missing from the balances; posting dates are stored as midnight UTC
         unpostedDocumentsQuery()
         {
             return {
                 posted: false,
                 ledger_transactions: { $elemMatch: {
-                    alternate_ledger: null,
+                    alternate_ledger: this.ledger ? { $in: [ null, this.ledger ] } : null,
                     amount: { $ne: 0 },
                     posting_date: { $gte: { $date: `${this.from}T00:00:00Z` }, $lte: { $date: `${this.until}T00:00:00Z` } }
                 } }
@@ -372,10 +385,25 @@ let app = Vue.createApp(
             };
         },
 
-        // consolidated balances of the business and its subsidiaries for the same period
-        showConsolidation()
+        // the user might not be allowed to see the consolidations, which must not prevent the balances from being shown
+        async loadConsolidatedLedgers()
         {
-            self.location = `/consolidation/?${new URLSearchParams({ from: this.from, until: this.until })}`;
+            try
+            {
+                const res = await axios.get(`/api/v1/businesses/${this.business_id}/consolidations?limit=10000`);
+                this.consolidated_ledgers = [ ...new Set(res.data.data.map(entry => entry.alternate_ledger)) ];
+            }
+            catch(x) { console.error("could not load consolidations", x); }
+        },
+
+        // shows the balances of another ledger, or the consolidated balances of the group, for the same period
+        selectLedger({ consolidated, ledger })
+        {
+            if(consolidated)
+                return self.location = `/consolidation/?${new URLSearchParams({ from: this.from, until: this.until, ...(ledger && { ledger }) })}`;
+
+            this.ledger = ledger;
+            this.loadBalances();
         },
 
         print()
