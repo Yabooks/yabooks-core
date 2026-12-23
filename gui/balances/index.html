@@ -29,6 +29,10 @@
                         <input type="date" v-model="until" @change="loadBalances()" />
                     </label>
                 </div>
+                <button class="menuitem" @click="showConsolidation()">
+                    <span class="icon">&#x1F3E2;</span>
+                    <label>{{ $filters.translate("balances.consolidation") }}</label>
+                </button>
                 <button class="menuitem" @click="print()" :disabled="loading">
                     <span class="icon">&#x1F5A8;&#xFE0F;</span>
                     <label>{{ $filters.translate("balances.print") }}</label>

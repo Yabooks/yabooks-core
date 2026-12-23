@@ -16,6 +16,7 @@ const LedgerAccount = mongoose.model("LedgerAccount", (function()
         type: { type: String, enum: [ "assets", "liabilities", "equity", "revenues", "expenses", "oci" ], required: true },
         display_number: { type: String, required: true },
         display_name: { type: String, required: true },
+        group_display_number: String, // account number in consolidated balances if it differs from display_number
         tags: [ { type: String } ],
         track_open_items: { type: Boolean, default: false },
 

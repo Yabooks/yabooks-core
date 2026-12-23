@@ -372,6 +372,12 @@ let app = Vue.createApp(
             };
         },
 
+        // consolidated balances of the business and its subsidiaries for the same period
+        showConsolidation()
+        {
+            self.location = `/consolidation/?${new URLSearchParams({ from: this.from, until: this.until })}`;
+        },
+
         print()
         {
             window.print();

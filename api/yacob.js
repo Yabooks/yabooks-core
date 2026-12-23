@@ -67,11 +67,13 @@ const TOOL_INSTRUCTIONS = `You have tools that call the YaBooks ERP API on behal
 - GET /api/v1/businesses/{id}/general-ledger-balances only counts posted documents. With \`from\`, \`balance_before\` is the opening balance and \`balance\` the movement in the period;
   the closing balance is their sum. Use \`until\` for the period end. Revenue and expense accounts are period figures: query them for the fiscal year in question
   (the fiscal year ends on the business's closing_month / closing_day_of_month; if unset, assume the calendar year). Balance sheet accounts (assets, liabilities, equity) are cumulative.
+- Consolidated (group) balances come from GET /api/v1/businesses/{id}/consolidated-balances/{alternate_ledger} of the parent business. Never add up balances of several businesses yourself.
 - Alternate ledgers (e.g. local GAAP vs. IFRS) are separate; only use the {alternate_ledger} endpoints when the user asks for that ledger.
 
 ## Acting
 - Read before you write: look up all IDs and current state with GET tools before creating or changing anything, and tell the user what you are about to do.
 - Write operations require the user's approval. When a tool execution is not approved by the user, do not retry it; acknowledge the denial and continue without it.
+- If a write operation responds with 409 "confirmation required", nothing was changed: tell the user about the warnings and only repeat it with force=true once they agree.
 - If a tool returns an HTTP error, report it honestly instead of making up a result.`;
 
 async function getMcpTools(api_key)

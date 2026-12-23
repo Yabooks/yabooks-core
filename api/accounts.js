@@ -1,4 +1,5 @@
-const { assertNoOperators, omit } = require("../services/sanitize.js");
+const { assertNoOperators, omit } = require("../services/sanitize.js"), { requireConfirmation } = require("../services/confirmation.js");
+const { isUsedInLockedPeriod } = require("../services/consolidation.js");
 const { LedgerAccount } = require("../models/account.js"), { Document } = require("../models/document.js");
 
 module.exports = function(api)
@@ -135,6 +136,9 @@ module.exports = function(api)
      * /api/v1/ledger-accounts/{id}:
      *   patch:
      *     summary: Update a ledger account
+     *     description: >-
+     *       Changing display_number, group_display_number or type of an account that was used in a locked period asks for
+     *       confirmation, as this rearranges financial statements and consolidated balances of that period.
      *     tags:
      *       - ledger-accounts
      *     parameters:
@@ -144,6 +148,11 @@ module.exports = function(api)
      *         schema:
      *           type: string
      *         description: ID of the ledger account to be updated
+     *       - in: query
+     *         name: force
+     *         schema:
+     *           type: boolean
+     *         description: Proceed despite warnings
      *     requestBody:
      *       required: true
      *       content:
@@ -160,6 +169,12 @@ module.exports = function(api)
      *               properties:
      *                 success:
      *                   type: boolean
+     *       409:
+     *         description: Confirmation required
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConfirmationRequired'
      */
     api.patch("/api/v1/ledger-accounts/:id", async (req, res, next) =>
     {
@@ -169,6 +184,16 @@ module.exports = function(api)
 
             // accounts stay within their business; operators like $set would get around that
             assertNoOperators(req.body);
+
+            // financial statements and consolidated balances are arranged by these fields, also those of locked periods
+            const account = await LedgerAccount.findOne({ _id: req.params.id }).lean();
+            const changed = [ "display_number", "group_display_number", "type" ].filter(field =>
+                req.body?.[field] !== undefined && (req.body[field] || null) !== (account?.[field] || null));
+            if(account && changed.length && await isUsedInLockedPeriod(account))
+                requireConfirmation(req, res, [ { code: "account-used-in-locked-period",
+                    message: `account ${account.display_number} ${account.display_name} was used in a locked period, whose financial statements would change`,
+                    account: { _id: account._id, display_number: account.display_number, display_name: account.display_name }, changed } ]);
+
             await LedgerAccount.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v", "business") });
             res.send({ success: true });
         }

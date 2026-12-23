@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const { LedgerAccount } = require("../models/account.js"), { CostCenter, Article, Store } = require("../models/costcenter.js");
 const { Document, calendarDayParameter } = require("../models/document.js"), { Asset } = require("../models/asset.js");
+const { locksOf, lockedUntilOf } = require("../services/period-lock.js");
 const { Business } = require("../models/business.js"), { Identity } = require("../models/identity.js"), { App } = require("../models/app.js");
 
 /**
@@ -211,8 +212,9 @@ const toCents = (amount) => Math.round(parseFloat(amount?.toString() ?? "0") * 1
 const fromCents = (cents) => mongoose.Types.Decimal128.fromString((cents / 100).toFixed(2));
 const lastDayOfMonth = (year, month) => new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10); // month 1-12
 
-// the business' locked_until day or null; posting dates must lie after it
-const getLockedUntil = async (business) => toDay((await Business.findOne({ _id: business }, "locked_until"))?.locked_until);
+// the day until which a ledger of the business is locked (the default ledger if none is given) or null; posting dates must lie after it
+const getLockedUntil = async (business, alternate_ledger) =>
+    lockedUntilOf(locksOf(await Business.findOne({ _id: business }, "locked_until alternate_ledger_locks").lean()), alternate_ledger);
 
 // ids of ledger transactions of a business that were canceled by another ledger transaction or are cancelations themselves
 const getCancelationRelatedIds = async (business, ids) =>
@@ -806,7 +808,7 @@ module.exports = function(api)
      * /api/v1/documents/{id}/ledger-transactions/{ledger_transaction}/cancel:
      *   post:
      *     summary: Cancel a posting by adding reversing ledger transactions to the document
-     *     description: Reverses all ledger transactions of the document that share the posting day and ledger of the given ledger transaction (so that debit and credit stay balanced). Each reversing ledger transaction holds an open item allocation of type cancelation referencing the ledger transaction it reverses. Fails if the posting date is not after the business' locked_until date, if one of the ledger transactions was already canceled or is a cancelation itself, or if one of them was accrued by ledger transactions outside the posting.
+     *     description: Reverses all ledger transactions of the document that share the posting day and ledger of the given ledger transaction (so that debit and credit stay balanced). Each reversing ledger transaction holds an open item allocation of type cancelation referencing the ledger transaction it reverses. Fails if the posting date is not after the date the ledger is locked until (alternate_ledger_locks or locked_until of the business), if one of the ledger transactions was already canceled or is a cancelation itself, or if one of them was accrued by ledger transactions outside the posting.
      *     tags:
      *       - general-ledger
      *     parameters:
@@ -857,9 +859,9 @@ module.exports = function(api)
             if(!/^\d{4}-\d{2}-\d{2}$/.test(posting_date ?? "") || isNaN(new Date(posting_date)))
                 return res.status(400).send({ error: "posting_date must be a date (YYYY-MM-DD)" });
 
-            const lockedUntil = await getLockedUntil(doc.business);
+            const lockedUntil = await getLockedUntil(doc.business, tx.alternate_ledger);
             if(lockedUntil && posting_date <= lockedUntil)
-                return res.status(400).send({ error: `posting date must be after ${lockedUntil} (business is locked until then)` });
+                return res.status(400).send({ error: `posting date must be after ${lockedUntil} (${tx.alternate_ledger ? `ledger ${tx.alternate_ledger}` : "business"} is locked until then)` });
 
             // the whole posting (same day and ledger) is reversed, as a single ledger transaction cannot be reversed on its own
             const posting = doc.ledger_transactions.filter(other => toDay(other.posting_date) === toDay(tx.posting_date) &&
@@ -893,7 +895,7 @@ module.exports = function(api)
      * /api/v1/documents/{id}/ledger-transactions/{ledger_transaction}/accrue:
      *   post:
      *     summary: Accrue a ledger transaction linearly over a period of months
-     *     description: Adds a neutralization of the ledger transaction against the given accrual account (tagged "accruals") on its posting date and distributes the amount linearly over the months of the period, posting a record against the accrual account on the last day of each month. All added ledger transactions reference the accrued ledger transaction by accrual_of. All posting dates must be after the business' locked_until date.
+     *     description: Adds a neutralization of the ledger transaction against the given accrual account (tagged "accruals") on its posting date and distributes the amount linearly over the months of the period, posting a record against the accrual account on the last day of each month. All added ledger transactions reference the accrued ledger transaction by accrual_of. All posting dates must be after the date the ledger is locked until (alternate_ledger_locks or locked_until of the business).
      *     tags:
      *       - general-ledger
      *     parameters:
@@ -975,10 +977,10 @@ module.exports = function(api)
             if(monthEnds.length > 600)
                 return res.status(400).send({ error: "period is too long" });
 
-            const lockedUntil = await getLockedUntil(doc.business);
+            const lockedUntil = await getLockedUntil(doc.business, tx.alternate_ledger);
             const originalDay = toDay(tx.posting_date);
             if(lockedUntil && [ originalDay, ...monthEnds ].some(day => day <= lockedUntil))
-                return res.status(400).send({ error: `posting dates must be after ${lockedUntil} (business is locked until then)` });
+                return res.status(400).send({ error: `posting dates must be after ${lockedUntil} (${tx.alternate_ledger ? `ledger ${tx.alternate_ledger}` : "business"} is locked until then)` });
 
             // pair of ledger transactions moving the given amount from the accrual account back to the original account (or vice versa)
             const common = { alternate_ledger: tx.alternate_ledger, accrual_of: tx._id };
@@ -1009,7 +1011,7 @@ module.exports = function(api)
      * /api/v1/documents/{id}/ledger-transactions/{ledger_transaction}/transfer:
      *   post:
      *     summary: Transfer an amount of a ledger transaction to another account
-     *     description: Adds a pair of ledger transactions to the document on the given posting date, moving the given amount (by default the ledger transaction's amount) from its account to the given account. The ledger transaction on the original account holds an open item allocation of type transfer referencing the transferred ledger transaction; the one on the target account keeps its business partner, tax number and due date as a new open item. Fails if the posting date is not after the business' locked_until date.
+     *     description: Adds a pair of ledger transactions to the document on the given posting date, moving the given amount (by default the ledger transaction's amount) from its account to the given account. The ledger transaction on the original account holds an open item allocation of type transfer referencing the transferred ledger transaction; the one on the target account keeps its business partner, tax number and due date as a new open item. Fails if the posting date is not after the date the ledger is locked until (alternate_ledger_locks or locked_until of the business).
      *     tags:
      *       - general-ledger
      *     parameters:
@@ -1074,9 +1076,9 @@ module.exports = function(api)
             if(targetAccount._id.equals(tx.account))
                 return res.status(400).send({ error: "ledger transaction is already posted on this account" });
 
-            const lockedUntil = await getLockedUntil(doc.business);
+            const lockedUntil = await getLockedUntil(doc.business, tx.alternate_ledger);
             if(lockedUntil && posting_date <= lockedUntil)
-                return res.status(400).send({ error: `posting date must be after ${lockedUntil} (business is locked until then)` });
+                return res.status(400).send({ error: `posting date must be after ${lockedUntil} (${tx.alternate_ledger ? `ledger ${tx.alternate_ledger}` : "business"} is locked until then)` });
 
             const cents = toCents(amount);
             if(!cents)
