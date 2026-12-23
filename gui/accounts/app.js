@@ -1,4 +1,4 @@
-/* global getSelectedBusinessId, filters, TagsInput, loadTranslations */
+/* global getSelectedBusinessId, filters, TagsInput, loadTranslations, withConfirmation */
 
 // date inputs need YYYY-MM-DD; the API returns timestamps like 2025-03-01T00:00:00.000Z
 const toDateOnly = (date) => typeof date === "string" && date.length >= 10 ? date.substring(0, 10) : (date ?? null);
@@ -120,7 +120,11 @@ let app = Vue.createApp(
             try
             {
                 if(record._id) // update existing record
-                    await axios.patch(`/api/v1/${collection}/${record._id}`, data);
+                {
+                    // stays in the editor if the user does not agree, e.g. to renumbering an account used in a locked period
+                    if(!await withConfirmation(params => axios.patch(`/api/v1/${collection}/${record._id}`, data, { params })))
+                        return;
+                }
 
                 else // create new record
                 {
@@ -140,6 +144,7 @@ let app = Vue.createApp(
 
         async saveAccount(account)
         {
+            account.group_display_number = account.group_display_number?.trim() || null;
             await this.save(account, "ledger-accounts");
         },
 

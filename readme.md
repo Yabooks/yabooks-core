@@ -152,6 +152,24 @@ YaBooks Core can also run with certain limitations as an Electron desktop app in
 npm run desktop
 ```
 
+## Consolidated balances
+
+A business can consolidate other businesses of the same installation. Consolidation entries are recorded in an alternate
+ledger (e.g. `Group`), and `GET /api/v1/businesses/{id}/consolidated-balances/{alternate_ledger}` sums up all businesses on
+request. See the help page at `/manuals/consolidation.en` (German: `/manuals/consolidation.de`) for how to use it, the tag
+*consolidation* of the API documentation for the endpoints, and `services/consolidation.js` for how it works.
+
+Some changes, e.g. unlocking a consolidated subsidiary, are answered with status 409 and a list of `warnings`. After asking
+the user, repeat the request with the query parameter `force=true`.
+
+## Tests
+
+```bash
+npm test
+```
+
+The tests start the server and an in-memory MongoDB on their own; the MongoDB binary is downloaded on the first run.
+
 ## License
 
 Licensed under the [EUPL-1.2](LICENSE).

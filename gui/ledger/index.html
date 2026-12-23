@@ -68,6 +68,7 @@
                     </td>
                     <td>
                         <span :class="{ struck: isStruck(record) }">{{ record.text }}</span>
+                        <span v-if="record.alternate_ledger" class="tag tag-ledger">{{ record.alternate_ledger }}</span>
                         <span v-for="tag in getTags(record)" :key="tag" :class="[ 'tag', 'tag-' + tag, { 'tag-link': getTagQuery(record, tag) } ]"
                             @click="goToTag(record, tag)">
                             {{ $filters.translate("general-ledger.tag." + tag) }}

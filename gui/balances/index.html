@@ -7,6 +7,7 @@
         <script type="text/javascript" src="/js/chart.js/chart.umd.js"></script>
         <script type="text/javascript" src="/_generic/session.js"></script>
         <script type="text/javascript" src="/_generic/filters.js"></script>
+        <script type="text/javascript" src="/_generic/ledger-select.js"></script>
         <script type="text/javascript" src="/js/yabooks/currency-input.js"></script>
         <script type="text/javascript" src="chart-component.js"></script>
     </head>
@@ -28,6 +29,8 @@
                         <span>{{ $filters.translate("balances.until") }}</span>
                         <input type="date" v-model="until" @change="loadBalances()" />
                     </label>
+                    <ledger-select :ledgers="alternate_ledgers" :consolidated-ledgers="consolidated_ledgers" :ledger="ledger"
+                        @select="selectLedger($event)"></ledger-select>
                 </div>
                 <button class="menuitem" @click="print()" :disabled="loading">
                     <span class="icon">&#x1F5A8;&#xFE0F;</span>
@@ -35,7 +38,7 @@
                 </button>
             </nav>
             <header class="print-header">
-                <h1>{{ business_name }}</h1>
+                <h1>{{ business_name }}<template v-if="ledger"> ({{ ledger }})</template></h1>
                 <p>{{ $filters.formatDate(from + "T00:00") }} &ndash; {{ $filters.formatDate(until + "T00:00") }}</p>
             </header>
             <div class="error" v-if="error">{{ error }}</div>
@@ -77,7 +80,8 @@
                                 <button @click="showLedgerRecords(account)" :title="$filters.translate('balances.show-records')">
                                     &#x1F4CB;
                                 </button>
-                                <button @click="openReconciliation(account)"
+                                <!-- reconciliations refer to the balance of the default ledger -->
+                                <button v-if="!ledger" @click="openReconciliation(account)"
                                     :title="$filters.translate('balances.reconciliation.status.' + reconciliationStatusOf(account))">
                                     {{ reconciliationIcon(account) }}
                                 </button>

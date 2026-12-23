@@ -1,6 +1,6 @@
 const mongoose = require("../services/connector.js"), path = require("node:path"), fs = require("node:fs").promises;
 const { randomUUID: uuid } = require("crypto"), os = require("os");
-const { toDay, assertChangeAllowed, classifyPath, PeriodLockError } = require("../services/period-lock.js");
+const { locksOf, assertChangeAllowed, classifyPath, PeriodLockError } = require("../services/period-lock.js");
 const registerAuditLog = require("../services/audit-log.js");
 
 // document dates and posting dates are calendar days without time zone, stored as midnight UTC: strings are taken by the
@@ -166,14 +166,14 @@ const registerPeriodLock = (schema) =>
 {
     const { Business } = require("./business.js");
 
-    // locked_until days of businesses, looked up once per write operation
+    // locks of businesses, looked up once per write operation
     const lockLookup = () =>
     {
         const cache = new Map();
         return (business) =>
         {
             if(!cache.has(String(business)))
-                cache.set(String(business), Business.findOne({ _id: business }, "locked_until").lean().then(b => toDay(b?.locked_until)));
+                cache.set(String(business), Business.findOne({ _id: business }, "locked_until alternate_ledger_locks").lean().then(locksOf));
             return cache.get(String(business));
         };
     };
@@ -205,11 +205,11 @@ const registerPeriodLock = (schema) =>
 
     schema.pre("insertMany", function(next, docs)
     {
-        const getLockedUntil = lockLookup();
+        const getLocks = lockLookup();
         (async () =>
         {
             for(let doc of [].concat(docs ?? []))
-                await assertChangeAllowed(null, castState(this, doc), getLockedUntil);
+                await assertChangeAllowed(null, castState(this, doc), getLocks);
         })().then(() => next(), next);
     });
 
@@ -241,7 +241,7 @@ const registerPeriodLock = (schema) =>
         if(!isReplacement && !partial && !Object.keys(whole).length)
             return; // nothing relevant to the ledger is changed
 
-        const getLockedUntil = lockLookup();
+        const getLocks = lockLookup();
         const matches = await this.model.find(this.getFilter(), "business posted ledger_transactions").lean();
         const affected = [ "updateOne", "findOneAndUpdate", "replaceOne", "findOneAndReplace" ].includes(this.op) ? matches.slice(0, 1) : matches;
 
@@ -259,7 +259,7 @@ const registerPeriodLock = (schema) =>
         };
 
         if(!affected.length && this.getOptions().upsert)
-            return await assertChangeAllowed(null, castState(this.model, { ...this.getFilter(), ...whole }), getLockedUntil);
+            return await assertChangeAllowed(null, castState(this.model, { ...this.getFilter(), ...whole }), getLocks);
 
         for(let before of affected)
         {
@@ -268,19 +268,19 @@ const registerPeriodLock = (schema) =>
             if(partial && (before.posted || after.posted))
                 throw new PeriodLockError("posted documents only accept posted, business and ledger_transactions as a whole (e.g. via $set) when changing their ledger transactions");
 
-            await assertChangeAllowed(stateOf(before), after, getLockedUntil);
+            await assertChangeAllowed(stateOf(before), after, getLocks);
         }
     });
 
     // deleting documents
     schema.pre([ "deleteOne", "deleteMany", "findOneAndDelete", "findOneAndRemove", "remove" ], { document: false, query: true }, async function()
     {
-        const getLockedUntil = lockLookup();
+        const getLocks = lockLookup();
         const matches = await this.model.find(this.getFilter(), "business posted ledger_transactions").lean();
         const affected = [ "deleteMany", "remove" ].includes(this.op) ? matches : matches.slice(0, 1);
 
         for(let before of affected)
-            await assertChangeAllowed(stateOf(before), null, getLockedUntil);
+            await assertChangeAllowed(stateOf(before), null, getLocks);
     });
 
     schema.pre([ "deleteOne", "remove" ], { document: true, query: false }, async function()
@@ -447,4 +447,4 @@ Document.bulkWrite = async function()
     throw new PeriodLockError("bulk writes of documents are not supported, as they would bypass the period lock");
 };
 
-module.exports = { Document, DocumentVersion, DocumentLink, LedgerTransaction, calendarDayParameter };
+module.exports = { Document, DocumentVersion, DocumentLink, LedgerTransaction, toCalendarDay, formatCalendarDay, calendarDayParameter };

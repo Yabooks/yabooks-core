@@ -208,7 +208,7 @@ module.exports = function(api)
      *     summary: Create a document for a business
      *     description: >-
      *       Creates the document's metadata and ledger records; upload its binary content via PUT /api/v1/documents/{id}/binary. Triggers the document.created webhook.
-     *       A document holding ledger transactions of a locked period (posting date on or before the business' locked_until) cannot be created as posted.
+     *       A document holding ledger transactions of a locked period (posting date on or before the business' locked_until, or the lock of the alternate ledger) cannot be created as posted.
      *     tags:
      *       - documents
      *     parameters:
@@ -312,7 +312,7 @@ module.exports = function(api)
      *     description: >-
      *       Sets the given fields (validated, e.g. debit and credit have to be balanced per posting date once posted). Triggers the document.updated webhook.
      *       Period lock: the GL signature of a posted document (sum of amounts per posting date, account and ledger) cannot be changed for the locked period
-     *       (posting dates on or before the business' locked_until), and a posted document holding ledger transactions of the locked period cannot be
+     *       (posting dates on or before the business' locked_until, or the lock of the alternate ledger), and a posted document holding ledger transactions of the locked period cannot be
      *       marked as unposted (nor an unposted one as posted). Posted documents only accept posted, business and ledger_transactions as a whole.
      *     tags:
      *       - documents
@@ -1122,7 +1122,7 @@ module.exports = function(api)
      *     summary: Delete a document
      *     description: >-
      *       Archives the current version of the binary content, then deletes the document. Triggers the document.deleted webhook.
-     *       A posted document holding ledger transactions of a locked period (posting date on or before the business' locked_until) cannot be deleted.
+     *       A posted document holding ledger transactions of a locked period (posting date on or before the business' locked_until, or the lock of the alternate ledger) cannot be deleted.
      *     tags:
      *       - documents
      *     parameters:
