@@ -24,7 +24,7 @@ The bar at the top of the window is always visible:
 | **Home** | Returns to the home screen with all features. |
 | **Help** | Opens this help. |
 | **Logout** | Signs you out on this device. To sign out on all other devices, use your [profile](#your-profile). |
-| **Notifications** | Opens your notifications. The orange badge counts the unread ones. |
+| **Notifications** | Opens your notifications. The orange badge counts the unread ones. On phones, 🔔 is shown instead. |
 | **Business logo** (top right) | The selected business. Hover over it to see its name; click it to open **People**. |
 | **Profile picture** (top right) | Opens [your profile](#your-profile). |
 

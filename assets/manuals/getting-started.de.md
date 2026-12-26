@@ -24,7 +24,7 @@ Die Leiste am oberen Fensterrand ist immer sichtbar:
 | **Start** | Zurück zum Startbildschirm mit allen Funktionen. |
 | **Hilfe** | Öffnet diese Hilfe. |
 | **Ausloggen** | Meldet dich auf diesem Gerät ab. Um dich auf allen anderen Geräten abzumelden, verwende dein [Profil](#dein-profil). |
-| **Benachrichtigungen** | Öffnet deine Benachrichtigungen. Die orange Zahl zeigt die ungelesenen an. |
+| **Benachrichtigungen** | Öffnet deine Benachrichtigungen. Die orange Zahl zeigt die ungelesenen an. Auf Telefonen erscheint stattdessen 🔔. |
 | **Unternehmenslogo** (rechts oben) | Das ausgewählte Unternehmen. Fahre mit der Maus darüber, um den Namen zu sehen; ein Klick öffnet **Personen**. |
 | **Profilbild** (rechts oben) | Öffnet [dein Profil](#dein-profil). |
 
