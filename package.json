@@ -13,7 +13,7 @@
     "test": "jest",
     "lint": "eslint --quiet --ignore-pattern 'dist/' .",
     "desktop": "electron desktop.js",
-    "package-mac": "electron-packager . YaBooks --platform=darwin --arch=arm64,x64 --out=dist --no-asar --overwrite --icon=assets/icon.icns --overwrite",
+    "package-mac": "electron-packager . YaBooks --platform=darwin --out=dist --no-asar --overwrite --icon=assets/icon.icns --overwrite",
     "package-win": "electron-packager . YaBooks --platform=win32 --arch=x64 --out=dist --no-asar --overwrite --icon=assets/icon.ico --overwrite"
   },
   "keywords": [],
