@@ -20,6 +20,12 @@ const mongoUri = () =>
     return `mongodb://${credentials}${process.env.mongo_host || "localhost"}:${process.env.mongo_port || 27017}/`;
 };
 
+/** interprets an environment variable, which is always a string, as a boolean: "false", "0", "null" etc. mean false */
+const isEnabled = (value) => ![ "", "0", "false", "null", "undefined", "no", "off" ].includes(String(value ?? "").trim().toLowerCase());
+
+/** whether this is a secondary instance, i.e. another one sharing the database is the primary instance */
+const isSecondaryInstance = () => isEnabled(process.env.is_secondary_instance);
+
 // secret for signing session tokens; a random one invalidates all sessions on every restart and cannot be shared by
 // several instances, so it should be configured
 const configuredSecret = process.env.JWT_SECRET || process.env.secret;
@@ -32,4 +38,4 @@ if(!configuredSecret)
 // tokens apps use to authenticate towards each other must not be accepted as session tokens, so they use their own secret
 const appToAppTokenSecret = crypto.createHmac("sha256", jwtSecret).update("yabooks app-to-app tokens").digest();
 
-module.exports = { port, host, mongoUri, jwtSecret, appToAppTokenSecret };
+module.exports = { port, host, mongoUri, isSecondaryInstance, jwtSecret, appToAppTokenSecret };

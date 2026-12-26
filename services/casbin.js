@@ -58,7 +58,7 @@ async function createEnforcer()
         await enforcer.addPolicy(ADMIN_ROLE, "*", "*", "*", "allow");
 
     // policy changes are made through the primary instance, so secondary instances need to pick them up
-    if(process.env.is_secondary_instance)
+    if(require("./config.js").isSecondaryInstance())
         setInterval(() => enforcer.loadPolicy().catch(x =>
             require("./logger.js").Logger.log("error", "could not reload permissions", x?.message || x)), 60000).unref();
 

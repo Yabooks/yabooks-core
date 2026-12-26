@@ -42,6 +42,9 @@ base_url=
 # X-Forwarded-For header, e.g. for limiting failed sign-in attempts per ip address
 TRUST_PROXY=
 
+# Optional: set to true on additional instances sharing the database of a primary instance (default: false)
+is_secondary_instance=false
+
 # Optional: directory that apps installed from packages or the marketplace are extracted to (default: ./installed_apps)
 installed_apps_dir=
 

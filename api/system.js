@@ -144,7 +144,7 @@ module.exports = function(api)
                 node: process.versions.node,
                 platform: `${process.platform} ${process.arch}`,
                 started_at: startedAt,
-                instance: process.env.is_secondary_instance ? "secondary" : "primary",
+                instance: require("../services/config.js").isSecondaryInstance() ? "secondary" : "primary",
                 base_url: process.env.base_url || null,
                 port: process.env.port,
                 database: { host: process.env.mongo_host, port: process.env.mongo_port, user: process.env.mongo_user },
