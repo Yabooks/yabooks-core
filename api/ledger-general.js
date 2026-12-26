@@ -341,7 +341,7 @@ module.exports = function(api)
                 ],
                 enrichedFields: generalLedgerEnrichedFields,
                 aliases: generalLedgerFilterAliases,
-                sort: { "posting_date": 1 }
+                sort: { "posting_date": 1, "_id": 1 } // _id for a definite order across pages
             }));
         }
         catch(x) { next(x) }
@@ -423,7 +423,7 @@ module.exports = function(api)
                 ],
                 enrichedFields: generalLedgerEnrichedFields,
                 aliases: generalLedgerFilterAliases,
-                sort: { "posting_date": 1 }
+                sort: { "posting_date": 1, "_id": 1 } // _id for a definite order across pages
             }));
         }
         catch(x) { next(x) }
