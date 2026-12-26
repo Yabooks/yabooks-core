@@ -353,7 +353,8 @@
                 const label = this.parser.parseInline(tokens);
                 return isWebUrl(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${title ? ` title="${esc(title)}"` : ""}>${label}</a>` : label;
             },
-            image: ({ href, text }) => isWebUrl(href) ? `<img src="${esc(href)}" alt="${esc(text)}">` : esc(text)
+            // images are not loaded but linked: a manipulated document could make the model send data to a foreign server that way
+            image: ({ href, text }) => isWebUrl(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text || href)}</a>` : esc(text)
         }
     });
 
@@ -553,7 +554,6 @@
             }
 
             const data = await response.json();
-            console.log("steps:", JSON.stringify(data.steps, null, 2));
             showTyping(false);
 
             if(!response.ok)

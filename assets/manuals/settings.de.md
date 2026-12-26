@@ -73,6 +73,8 @@ Ein Klick auf einen Benutzer öffnet rechts das Detailfenster:
 * **Authenticator-App → Zurücksetzen** – entfernt die Authenticator-App, z. B. bei verlorenem Telefon. Der Benutzer wird überall abgemeldet und meldet sich danach nur mit Passwort an.
 * **Benutzer deaktivieren** – der Benutzer wird überall abgemeldet und kann sich nicht mehr anmelden. Seine Daten (Kommentare, Prüfprotokoll) bleiben erhalten. **Benutzer reaktivieren** macht dies rückgängig.
 
+Benutzer mit der Rolle *Administrator* können nur von Administratorinnen und Administratoren verwaltet werden, auch wenn jemand sonst Benutzer verwalten darf.
+
 ### Zugriff zuweisen
 
 Im Detailfenster eines Benutzers (oder einer App):

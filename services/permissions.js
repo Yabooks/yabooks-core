@@ -97,16 +97,31 @@ async function evaluate(enforcer, catalog, subjects, business = null)
     return result;
 }
 
-/** whether an active user other than the given one holds the administrator role, so that nobody gets locked out */
-async function hasOtherActiveAdministrator(enforcer, user_id)
+/** all active users holding the administrator role, as [ { _id, preferred_language } ] */
+async function activeAdministrators(enforcer)
 {
     const { User } = require("../models/user.js"), { ADMIN_ROLE } = require("./casbin.js");
 
     const ids = (await enforcer.getFilteredGroupingPolicy(1, ADMIN_ROLE, "*"))
         .map(([ subject ]) => subject.match(/^user::([0-9a-f]{24})$/)?.[1])
-        .filter(id => id && id !== String(user_id));
+        .filter(Boolean);
 
-    return await User.countDocuments({ _id: { $in: ids }, active: { $ne: false } }) > 0;
+    return await User.find({ _id: { $in: ids }, active: { $ne: false } }, "preferred_language").lean();
+}
+
+/** whether an active user other than the given one holds the administrator role, so that nobody gets locked out */
+async function hasOtherActiveAdministrator(enforcer, user_id)
+{
+    return (await activeAdministrators(enforcer)).some(({ _id }) => String(_id) !== String(user_id));
+}
+
+/** whether one of the subjects of a request (user or app) is an administrator */
+async function isRequestedByAdministrator(enforcer, req)
+{
+    for(let subject of await enforcer.subjectsOf(req))
+        if(await enforcer.isAdministrator(subject))
+            return true;
+    return false;
 }
 
 /**
@@ -189,4 +204,4 @@ async function roleAssignmentRule(enforcer, req, subject, { role, scope = "busin
     return [ subject, subjectOfRole(role), scope ];
 }
 
-module.exports = { coreCatalog, getCatalog, validatePolicy, evaluate, appObject, hasOtherActiveAdministrator, roleScopeRegex, roleAssignmentRule, roleGrants, assertMayGrant };
+module.exports = { coreCatalog, getCatalog, validatePolicy, evaluate, appObject, activeAdministrators, isRequestedByAdministrator, hasOtherActiveAdministrator, roleScopeRegex, roleAssignmentRule, roleGrants, assertMayGrant };

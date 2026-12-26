@@ -644,7 +644,7 @@ module.exports = function(api)
             const doc = await Document.findOne({ _id: req.params.id }, [ "name", "mime_type" ]).lean();
 
             res.header("content-type", version.mime_type || doc?.mime_type || "application/octet-stream")
-                .header("content-disposition", `attachment; filename="${doc?.name ?? version._id}"`)
+                .header("content-disposition", attachment(doc?.name ?? String(version._id)))
                 .send(version.bytes?.buffer ?? version.bytes ?? Buffer.alloc(0));
         }
         catch(x) { next(x) }

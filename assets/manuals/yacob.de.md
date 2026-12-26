@@ -38,6 +38,7 @@ YaCob **ändert niemals Daten, ohne zu fragen**. Will es etwas anlegen, ändern 
 
 * Die Unterhaltung wird nur im Arbeitsspeicher gehalten: **Neuladen der Seite löscht den Chat**.
 * YaCob beantwortet nur Fragen zu den Daten in YaBooks, keine allgemeinen Fragen.
+* Bilder aus dem Internet werden in Antworten nur verlinkt, nicht geladen, damit manipulierte Dokumente auf diesem Weg keine Daten nach außen senden können.
 * KI kann Fehler machen. Prüfe wichtige Antworten, z. B. in den [Salden](balances.de) oder im [Hauptbuch](general-ledger.de), bevor du dich darauf verlässt.
 
 ## Verwandte Themen

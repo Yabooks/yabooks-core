@@ -38,6 +38,7 @@ Changes made by YaCob are recorded in the [audit log](settings.en#logs) like any
 
 * The conversation is kept in memory only: **reloading the page clears the chat**.
 * YaCob only answers questions about the data in YaBooks, not general questions.
+* Images from the internet are only linked in answers, not loaded, so that manipulated documents cannot send data to others that way.
 * AI can make mistakes. Check important answers, e.g. in the [balances](balances.en) or the [general ledger](general-ledger.en), before you rely on them.
 
 ## Related Topics

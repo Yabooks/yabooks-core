@@ -73,6 +73,8 @@ Click a user to open the details panel on the right:
 * **Authenticator app → Reset** – removes the authenticator app, e.g. if the user lost their phone. The user is signed out everywhere and then signs in with their password only.
 * **Deactivate user** – the user is signed out everywhere and can no longer sign in. Their data (comments, audit log) is kept. **Reactivate user** reverses this.
 
+Users with the *Administrator* role can only be managed by administrators, even if someone may otherwise manage users.
+
 ### Assigning Access
 
 In the details panel of a user (or an app):
