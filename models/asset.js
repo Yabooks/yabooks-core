@@ -20,6 +20,7 @@ const Asset = mongoose.model("Asset", (function()
     });
 
     const schema = new mongoose.Schema(schemaDefinition, { id: false, autoIndex: false });
+    schema.path("business").index(true); // assets of a business
     registerAuditLog(schema, "Asset");
     return schema;
 })());
