@@ -45,6 +45,10 @@ TRUST_PROXY=
 # Optional: set to true on additional instances sharing the database of a primary instance (default: false)
 is_secondary_instance=false
 
+# Optional: maximum duration of a database read in milliseconds, after which it is aborted (default: 120000, 0 for none);
+# reads of a request are also aborted as soon as its client disconnects
+MONGODB_MAX_TIME_MS=
+
 # Optional: directory that apps installed from packages or the marketplace are extracted to (default: ./installed_apps)
 installed_apps_dir=
 
@@ -154,6 +158,12 @@ YaBooks Core can also run with certain limitations as an Electron desktop app in
 ```bash
 npm run desktop
 ```
+
+## Help pages
+
+The user manual is written in Markdown in `assets/manuals/<page>.<language>.md`, with its screenshots in
+`assets/manuals/screenshots/<language>/`. It is shown at `/manuals/<page>.<language>` (e.g. `/manuals/index.en`) and
+reachable through **Help** in the main menu bar.
 
 ## License
 

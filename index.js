@@ -56,26 +56,20 @@ app.use(cookieParser());
 // authentication routes
 require("./api/auth.js")(app);
 
-// render markdown help pages
+// render markdown help pages, including their screenshots
+app.use("/manuals/screenshots", express.static("./assets/manuals/screenshots"));
+app.get("/manuals/", (req, res) => res.redirect(`/manuals/index.${req.acceptsLanguages("en", "de") || "en"}`));
 app.get("/manuals/:page", async (req, res, next) =>
 {
     try
     {
-        if(!/^[\w.-]+$/.test(req.params.page) || req.params.page.includes(".."))
-            throw new Error("no such file");
+        const html = await require("./services/manuals.js").renderManualPage(req.params.page);
+        if(html === null)
+            return res.status(404).send("help page does not exist");
 
-        const { marked: renderMarkdown } = await import("marked");
-        let md = require("node:fs").readFileSync(`./assets/manuals/${req.params.page}.md`, "utf8");
-        res.send(`<!DOCTYPE html><html>
-            <head><title>YaBooks</title><link rel="stylesheet" href="/_generic/help_page.css" /></head>
-            <body><main>${renderMarkdown(md)}</main></body>`);
+        res.send(html);
     }
-    catch(x)
-    {
-        if(x?.message?.includes("no such file"))
-            res.status(404).send("help page does not exist");
-        else next(x);
-    }
+    catch(x) { next(x); }
 });
 
 // api swagger documentation
@@ -189,6 +183,9 @@ app.use("/api/*", require("./services/csrf.js").middleware);
 // establish the acting app/user for the remainder of the request, so e.g. audit log entries can attribute data changes
 app.use("/api/*", require("./services/audit-context.js").middleware);
 
+// reads of a request are aborted when its client disconnects, instead of keeping the database busy for nobody
+app.use("/api/*", require("./services/query-limits.js").middleware);
+
 // tokens of sessions that no longer exist (signed out, or the user was deactivated) are not accepted anymore
 app.use("/api/*", (req, res, next) =>
 {
@@ -242,6 +239,14 @@ app.use(async (err, req, res, _) =>
 
     if(err?.name === "ValidationError")
         statusCode = 400; // Bad Request
+
+    // the database aborted a read: it took too long, or the client is gone anyway
+    if(require("./services/query-limits.js").isAbortedRead(err))
+    {
+        if(res.headersSent || req.socket?.destroyed)
+            return;
+        return void res.status(503).json({ error: "the request took too long and was aborted, try to narrow it down (e.g. by a period or filters)" });
+    }
 
     if(statusCode === 500)
         require("./services/logger.js").Logger.log("error", req.url, err?.message || err);

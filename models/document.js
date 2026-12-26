@@ -51,6 +51,7 @@ const OpenItemAllocation = (function()
 
     let schema = new mongoose.Schema(schemaDefinition, { id: false });
     schema.path("ledger_transaction").index(true);
+    schema.path("type").index({ sparse: true }); // e.g. to find cancelations of a business without reading all its documents
     return schema;
 })();
 
@@ -102,6 +103,11 @@ const LedgerTransaction = (function()
     schema.path("business_partner_tax_number").index(true);
     schema.path("due_date").index(true);
     schema.path("open_item_allocations").index(true);
+
+    // sparse, as only few ledger transactions reference an asset or an accrued ledger transaction
+    schema.path("asset").index({ sparse: true }); // ledger and book value of an asset
+    schema.path("accrual_of").index({ sparse: true }); // accruals of a ledger transaction
+    schema.index({ _id: 1 }); // ledger transactions settled by open item allocations, e.g. for their posting date
     return schema;
 })();
 
@@ -355,6 +361,11 @@ const Document = mongoose.model("Document", (function()
     schema.path("search_text").index(true);
     schema.path("tags").index(true);
     schema.path("posted").index(true);
+
+    // documents of a business by date (e.g. the document list sorted by date), and the ledger transactions of a business
+    // in a period (e.g. tax reports of a month), without reading all documents of the business
+    schema.index({ business: 1, date: -1 });
+    schema.index({ business: 1, posted: 1, "ledger_transactions.posting_date": 1 });
     registerPeriodLock(schema);
     registerAuditLog(schema, "Document", { redact: [ "thumbnail" ] }); // thumbnail is a binary blob, not meaningful in an audit trail
     return schema;
