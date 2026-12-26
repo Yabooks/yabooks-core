@@ -209,14 +209,11 @@ const registerPeriodLock = (schema) =>
         await assertChangeAllowed(stateOf(before), stateOf(this.toObject({ getters: false })), lockLookup());
     });
 
-    schema.pre("insertMany", function(next, docs)
+    schema.pre("insertMany", async function(docs)
     {
         const getLocks = lockLookup();
-        (async () =>
-        {
-            for(let doc of [].concat(docs ?? []))
-                await assertChangeAllowed(null, castState(this, doc), getLocks);
-        })().then(() => next(), next);
+        for(let doc of [].concat(docs ?? []))
+            await assertChangeAllowed(null, castState(this, doc), getLocks);
     });
 
     // updates by query: the resulting state is derived from posted, business and ledger_transactions being replaced as a whole;
@@ -278,21 +275,15 @@ const registerPeriodLock = (schema) =>
         }
     });
 
-    // deleting documents
-    schema.pre([ "deleteOne", "deleteMany", "findOneAndDelete", "findOneAndRemove", "remove" ], { document: false, query: true }, async function()
+    // deleting documents, including doc.deleteOne(), which mongoose runs as a query for the document's _id
+    schema.pre([ "deleteOne", "deleteMany", "findOneAndDelete" ], { document: false, query: true }, async function()
     {
         const getLocks = lockLookup();
         const matches = await this.model.find(this.getFilter(), "business posted ledger_transactions").lean();
-        const affected = [ "deleteMany", "remove" ].includes(this.op) ? matches : matches.slice(0, 1);
+        const affected = this.op === "deleteMany" ? matches : matches.slice(0, 1);
 
         for(let before of affected)
             await assertChangeAllowed(stateOf(before), null, getLocks);
-    });
-
-    schema.pre([ "deleteOne", "remove" ], { document: true, query: false }, async function()
-    {
-        const before = await this.constructor.findOne({ _id: this._id }, "business posted ledger_transactions").lean();
-        await assertChangeAllowed(stateOf(before), null, lockLookup());
     });
 };
 

@@ -1348,7 +1348,7 @@ module.exports = function(api)
                     owned_by: req.auth.app_id
                 };
 
-                doc = await Document.findOneAndUpdate(criteria, criteria, { upsert: true, new: true });
+                doc = await Document.findOneAndUpdate(criteria, criteria, { upsert: true, returnDocument: "after" });
                 req.params.id = doc._id;
             }
 

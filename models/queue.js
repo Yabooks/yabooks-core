@@ -118,7 +118,7 @@ QueueJob.processQueue = async function(queue)
             for(;;)
             {
                 let job = await QueueJob.findOneAndUpdate({ queue, status: "queued" }, { $set: { status: "dispatching" } },
-                    { sort: { priority: -1, queued_at: 1 }, new: true });
+                    { sort: { priority: -1, queued_at: 1 }, returnDocument: "after" });
 
                 if(!job || !await QueueJob.dispatch(job))
                     break;

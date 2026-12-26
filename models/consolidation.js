@@ -34,16 +34,23 @@ const Consolidation = mongoose.model("Consolidation", (function()
         await assertPeriodLock(before, this.toObject({ getters: false }));
     });
 
-    schema.pre("deleteOne", { document: true, query: false }, async function()
+    // the rules need the whole entry, so every other way of writing is refused instead of bypassing them
+    const refuse = async () => { throw new PeriodLockError("consolidations can only be changed by save() and deleteOne() of a single record"); };
+
+    // deleteOne() of a record is run by mongoose as a query for its _id, so other filters are refused
+    schema.pre("deleteOne", { document: false, query: true }, async function()
     {
-        const before = await this.constructor.findOne({ _id: this._id }).lean();
-        await assertPeriodLock(before, null);
+        const filter = this.getFilter();
+        if(Object.keys(filter).join() !== "_id")
+            return await refuse();
+
+        const before = await this.model.findOne(filter).lean();
+        if(before)
+            await assertPeriodLock(before, null);
     });
 
-    // the rules above need the whole entry, so every other way of writing is refused instead of bypassing them
-    const refuse = async () => { throw new PeriodLockError("consolidations can only be changed by save() and deleteOne() of a single record"); };
-    schema.pre([ "updateOne", "updateMany", "findOneAndUpdate", "replaceOne", "findOneAndReplace", "deleteOne", "deleteMany",
-        "findOneAndDelete", "findOneAndRemove", "remove" ], { document: false, query: true }, refuse);
+    schema.pre([ "updateOne", "updateMany", "findOneAndUpdate", "replaceOne", "findOneAndReplace", "deleteMany",
+        "findOneAndDelete" ], { document: false, query: true }, refuse);
     schema.pre("insertMany", refuse);
 
     registerAuditLog(schema, "Consolidation");

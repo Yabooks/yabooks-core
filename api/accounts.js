@@ -244,7 +244,7 @@ module.exports = function(api)
             let acc = await LedgerAccount.findOneAndUpdate(
                 { _id: req.params.id },
                 { $addToSet: { tags: req.body.tag } },
-                { new: true }
+                { returnDocument: "after" }
             );
             if(!acc)
                 res.status(404).send({ error: "not found" });
@@ -292,7 +292,7 @@ module.exports = function(api)
             let acc = await LedgerAccount.findOneAndUpdate(
                 { _id: req.params.id },
                 { $pull: { tags: req.params.tag } },
-                { new: true }
+                { returnDocument: "after" }
             );
             if(!acc)
                 res.status(404).send({ error: "not found" });
