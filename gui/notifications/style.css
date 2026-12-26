@@ -8,24 +8,24 @@
         "indicator link link";
     gap: 0.4rem 1rem;
 
-    background: #1e1e1e;
-    border: 1px solid #2c2c2c;
-    border-radius: 1rem;
+    background: white;
+    border: 1px solid #ffe4d6;
+    border-radius: 12px;
     padding: 1rem 1.2rem;
     margin-bottom: 1rem;
 
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 
-    color: #f0f0f0;
-    font-family: "Inter", system-ui, sans-serif;
+    color: #1e293b;
+    font-family: "Roboto", sans-serif;
 
     transition: background 0.2s ease, border-color 0.2s ease;
 }
 
 .notification:hover
 {
-    background: #242424;
-    border-color: #3a3a3a;
+    background: #fff7f4;
+    border-color: #f98f5e;
 }
 
 .notification .statusIndicator
@@ -45,13 +45,13 @@
 
 .notification .statusIndicator.unread
 {
-    background: #4cafef;
-    box-shadow: 0 0 6px rgba(76, 175, 239, 0.8);
+    background: #f98f5e;
+    box-shadow: 0 0 6px rgba(249, 143, 94, 0.6);
 }
 
 .notification .statusIndicator.read
 {
-    background: #555;
+    background: #cbd5e1;
 }
 
 .notification .title
@@ -60,14 +60,14 @@
     font-size: 1.1rem;
     font-weight: 600;
     margin: 0;
-    color: #ffffff;
+    color: #1e293b;
 }
 
 .notification .timestamp
 {
     grid-area: timestamp;
     font-size: 0.8rem;
-    color: #aaaaaa;
+    color: #64748b;
     align-self: center;
 }
 
@@ -76,7 +76,7 @@
     grid-area: description;
     font-size: 0.95rem;
     line-height: 1.4;
-    color: #cccccc;
+    color: #475569;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
@@ -86,7 +86,7 @@
     grid-area: link;
     font-size: 0.9rem;
     font-weight: 500;
-    color: #4cafef;
+    color: #c2410c;
     text-decoration: none;
     align-self: center;
 
@@ -95,7 +95,7 @@
 
 .notification .link:hover
 {
-    color: #82d0ff;
+    color: #9a3412;
     text-decoration: underline;
 }
 
@@ -133,7 +133,8 @@
 
 .notification.read
 {
-    opacity: 0.7;
+    background: #f1f5f9;
+    border-color: #e2e8f0;
 }
 
 /* phones */
