@@ -29,7 +29,8 @@ async function getConversionRate(baseCurrency, targetCurrency, date)
     if(targetCurrency == "EUR")
         return 1.0 / await getEuroConversionRate(baseCurrency, date);
 
-    return await getEuroConversionRate(baseCurrency, date) / await getEuroConversionRate(targetCurrency, date);
+    // rates are units of a currency per euro: base -> EUR divides by the one of base, EUR -> target multiplies by the one of target
+    return await getEuroConversionRate(targetCurrency, date) / await getEuroConversionRate(baseCurrency, date);
 }
 
 async function getEuroConversionRate(currency, date)

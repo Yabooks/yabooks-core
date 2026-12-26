@@ -1,0 +1,29 @@
+// the rates of the ECB are not requested, and no database is needed for them
+jest.mock("../services/connector.js", () => require("mongoose"));
+jest.mock("node-fetch", () => jest.fn());
+
+const fetch = require("node-fetch"), { FxRate, getConversionRate } = require("../models/fxrate.js");
+
+const perEuro = { USD: 1.1, GBP: 0.85 }, date = "2024-05-02";
+
+beforeEach(() =>
+{
+    jest.spyOn(FxRate, "findOne").mockResolvedValue(null);
+    jest.spyOn(FxRate.prototype, "save").mockResolvedValue();
+    fetch.mockImplementation(async (url) =>
+    {
+        const rate = perEuro[url.match(/D\.([A-Z]{3})\.EUR/)[1]];
+        return { json: async () => ({ dataSets: [ { series: { "0:0:0:0:0": { observations: { 0: [ rate ] } } } } ] }) };
+    });
+});
+
+test.each([
+    [ "EUR", "EUR", 1 ],
+    [ "EUR", "USD", 1.1 ],
+    [ "USD", "EUR", 1 / 1.1 ],
+    [ "USD", "GBP", 0.85 / 1.1 ],
+    [ "GBP", "USD", 1.1 / 0.85 ]
+])("one %s in %s", async (base, target, expected) =>
+{
+    expect(await getConversionRate(base, target, date)).toBeCloseTo(expected, 10);
+});
