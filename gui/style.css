@@ -143,6 +143,11 @@ nav .icon
     display: none;
 }
 
+nav .text + .badge
+{
+    margin-left: 4px;
+}
+
 /* on tablets and phones, logo and profile picture fit into the menu bar, so that they do not cover buttons of the page */
 @media (max-width: 1100px)
 {
