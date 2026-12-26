@@ -90,9 +90,12 @@ module.exports = async function(req, res, next)
      * @param {string[]} [options.enrichedFields] top level fields the enrich stages add, replace or remove
      * @param {Object<string, string>} [options.aliases] filter fields on added data that are the same as a field of the
      *     records before enrichment, e.g. { "account._id": "account" } after a $lookup of the account
-     * @param {Object} [options.sort] default sorting, e.g. { posting_date: 1 }
+     * @param {Object} [options.sort] default sorting, e.g. { posting_date: 1, _id: 1 }; has to be definite, as
+     *     records with equal values could otherwise show up on several pages or on none
+     * @param {string[]} [options.uniqueFields] fields identifying a record of the result, if it has no _id; they give
+     *     records with equal values a definite order if the request sorts
      */
-    req.paginatedAggregatePipelineWithFilters = async (model, pipeline = [], { enrich = null, enrichedFields = [], aliases = {}, sort = null } = {}) =>
+    req.paginatedAggregatePipelineWithFilters = async (model, pipeline = [], { enrich = null, enrichedFields = [], aliases = {}, sort = null, uniqueFields = [ "_id" ] } = {}) =>
     {
         // parameters consumed by a route handler are set to undefined there (e.g. ?from= of balances), they are no filters
         const keywords = [ "skip", "limit", "sort_asc", "sort_desc", "q" ];
@@ -110,19 +113,15 @@ module.exports = async function(req, res, next)
         // sorting does not change the number of records, so the count below leaves it out
         const sortStages = [];
 
+        // unique fields are sorted in the same direction, so that an index like { business: 1, date: -1, _id: -1 } can be used
+        const definiteSort = (field, direction) => (
+            { $sort: Object.fromEntries([ ...new Set([ field, ...uniqueFields ]) ].map(key => [ key, direction ])) });
+
         if(req.query.sort_asc)
-        {
-            let sort = { $sort: {} };
-            sort.$sort[req.query.sort_asc] = 1;
-            sortStages.push(sort);
-        }
+            sortStages.push(definiteSort(req.query.sort_asc, 1));
 
         if(req.query.sort_desc)
-        {
-            let sort = { $sort: {} };
-            sort.$sort[req.query.sort_desc] = -1;
-            sortStages.push(sort);
-        }
+            sortStages.push(definiteSort(req.query.sort_desc, -1));
 
         let query = null;
         if(req.query.q) // ?q={}

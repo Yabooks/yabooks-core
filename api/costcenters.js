@@ -43,7 +43,7 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "read", "cost-centers", req.params.id, res);
 
-            let query = CostCenter.find({ business: req.params.id }, null, req.pagination).sort({ display_number: 1 });
+            let query = CostCenter.find({ business: req.params.id }, null, req.pagination).sort({ display_number: 1, _id: 1 });
             res.send({ ...req.pagination, data: await query, total: await query.clone().count() });
         }
         catch(x) { next(x) }

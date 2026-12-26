@@ -582,7 +582,8 @@ module.exports = function(api)
             if(!req.query.limit)
                 req.pagination.limit = 10000;
 
-            const result = await req.paginatedAggregatePipelineWithFilters(Document, consolidatedBalancesPipeline(included, alternate_ledger, from));
+            const result = await req.paginatedAggregatePipelineWithFilters(Document, consolidatedBalancesPipeline(included, alternate_ledger, from),
+                { uniqueFields: [ "display_number", "type" ] });
 
             const warnings = [];
             for(let member of included)

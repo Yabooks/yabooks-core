@@ -46,7 +46,7 @@ module.exports = function(api)
 
             res.send(await req.paginatedAggregatePipelineWithFilters(AccountReconciliation, [
                 { $match: { account: new req.ObjectId(req.params.id) } },
-                { $sort: { reconciled_date: -1 } }
+                { $sort: { reconciled_date: -1, _id: -1 } }
             ]));
         }
         catch(x) { next(x) }

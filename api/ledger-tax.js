@@ -675,7 +675,7 @@ module.exports = function(api)
                         req_currency, tax_code_currency ] } }
                 } },
                 { $set: { amount: { $cond: { if: { $eq: [ "$amount", "CURRENCY_ERROR" ] }, then: null, else: "$amount" } } } },
-                { $project: { _id: 0, document_id: 1, document_date: 1, posting_date: 1, external_reference: 1,
+                { $project: { _id: "$ledger_transactions._id", document_id: 1, document_date: 1, posting_date: 1, external_reference: 1,
                     account: 1, business_partner_name: 1, business_partner_tax_number: 1, tax_sub_code: 1, tax_percent: 1,
                     kind: 1, currency: 1, amount: 1 } }
             ];
@@ -684,7 +684,8 @@ module.exports = function(api)
             [
                 ...legPipeline("tax_code", "tax_sub_code", "tax"),
                 { $unionWith: { coll: Document.collection.collectionName, pipeline: legPipeline("tax_code_base", "tax_sub_code_base", "tax_base") } },
-                { $sort: { document_date: 1, external_reference: 1 } }
+                { $sort: { document_date: 1, external_reference: 1, _id: 1, kind: 1 } },
+                { $unset: "_id" }
             ]));
         }
         catch(x) { next(x) }

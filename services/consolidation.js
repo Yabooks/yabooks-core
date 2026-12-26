@@ -23,7 +23,7 @@ const LOCK_FIELDS = "name locked_until alternate_ledger_locks";
  */
 async function resolveSubsidiaries(parent, alternate_ledger, until)
 {
-    const entries = (await Consolidation.find({ alternate_ledger, valid_from: { $lte: toCalendarDay(until) } }).sort({ valid_from: 1 }).lean())
+    const entries = (await Consolidation.find({ alternate_ledger, valid_from: { $lte: toCalendarDay(until) } }).sort({ valid_from: 1, _id: 1 }).lean())
         .map(entry => ({ ...entry, parent: String(entry.parent), subsidiary: String(entry.subsidiary),
             share: parseFloat(entry.share), valid_from: toDay(entry.valid_from), valid_to: toDay(entry.valid_to) }));
 
@@ -270,7 +270,7 @@ function consolidatedBalancesPipeline(members, alternate_ledger, from)
         { $unwind: "$account" },
 
         // per account number, type and business
-        { $sort: { "account.display_number": 1 } },
+        { $sort: { "account.display_number": 1, _id: 1 } },
         { $group: {
             _id: {
                 display_number: { $cond: [ { $in: [ { $ifNull: [ "$account.group_display_number", "" ] }, [ "" ] ] }, "$account.display_number", "$account.group_display_number" ] },

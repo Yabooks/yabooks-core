@@ -1439,7 +1439,7 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
             let links = await DocumentLink.find({ $or: [ { from: req.params.id }, { to: req.params.id } ] })
-                .sort({ createdAt: 1 })
+                .sort({ createdAt: 1, _id: 1 })
                 .populate("from", linkedDocumentFields)
                 .populate("to", linkedDocumentFields)
                 .lean();
@@ -1591,7 +1591,7 @@ module.exports = function(api)
                     pipeline: [ { $match: { $expr: { $eq: [ "$_id", "$$from" ] } } }, { $project: { business: 1 } } ] } },
                 { $match: { "from_document.business": new req.ObjectId(req.params.id) } },
                 { $group: { _id: { type: "$type", icon: "$icon" }, count: { $sum: 1 } } },
-                { $sort: { count: -1 } },
+                { $sort: { count: -1, _id: 1 } },
                 { $group: { _id: "$_id.type", count: { $sum: "$count" }, icons: { $push: "$_id.icon" } } },
                 { $sort: { count: -1, _id: 1 } }
             ]);

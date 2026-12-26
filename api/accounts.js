@@ -41,7 +41,7 @@ module.exports = function(api)
 
             res.send(await req.paginatedAggregatePipelineWithFilters(LedgerAccount, [
                 { $match: { business: new req.ObjectId(req.params.id) } },
-                { $sort: { display_number: 1 } }
+                { $sort: { display_number: 1, _id: 1 } }
             ]));
         }
         catch(x) { next(x) }

@@ -364,7 +364,7 @@ const Document = mongoose.model("Document", (function()
 
     // documents of a business by date (e.g. the document list sorted by date), and the ledger transactions of a business
     // in a period (e.g. tax reports of a month), without reading all documents of the business
-    schema.index({ business: 1, date: -1 });
+    schema.index({ business: 1, date: -1, _id: -1 }); // _id as in the definite order of paginated requests
     schema.index({ business: 1, posted: 1, "ledger_transactions.posting_date": 1 });
     registerPeriodLock(schema);
     registerAuditLog(schema, "Document", { redact: [ "thumbnail" ] }); // thumbnail is a binary blob, not meaningful in an audit trail

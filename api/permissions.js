@@ -129,7 +129,7 @@ module.exports = function(api)
         try
         {
             await req.permissions.requirePermission(req, "read", "permissions", null, res);
-            res.send({ data: await Business.find({}, "name").sort({ name: 1 }).lean() });
+            res.send({ data: await Business.find({}, "name").sort({ name: 1, _id: 1 }).lean() });
         }
         catch(x) { next(x) }
     });
@@ -271,7 +271,7 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "permissions", null, res);
 
             const holders = async (role_id) => (await req.permissions.getFilteredGroupingPolicy(1, subjectOfRole(role_id))).length;
-            const roles = [ { _id: "admin", name: "Administrator", built_in: true }, ...await Role.find().sort({ name: 1 }).lean() ];
+            const roles = [ { _id: "admin", name: "Administrator", built_in: true }, ...await Role.find().sort({ name: 1, _id: 1 }).lean() ];
 
             res.send({ data: await Promise.all(roles.map(async role => (
             {

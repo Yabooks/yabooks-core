@@ -502,7 +502,7 @@ module.exports = function(api)
                 { $unwind: "$account" },
                 { $replaceRoot: { newRoot: { $mergeObjects: [ "$$ROOT", "$account" ] } } },
                 { $project: { account: 0 } },
-                { $sort: { display_number: 1 } }
+                { $sort: { display_number: 1, _id: 1 } }
             ]));
         }
         catch(x) { next(x) }
@@ -589,7 +589,7 @@ module.exports = function(api)
                 { $unwind: "$account" },
                 { $replaceRoot: { newRoot: { $mergeObjects: [ "$$ROOT", "$account" ] } } },
                 { $project: { account: 0 } },
-                { $sort: { display_number: 1 } }
+                { $sort: { display_number: 1, _id: 1 } }
             ]));
         }
         catch(x) { next(x) }
@@ -691,7 +691,7 @@ module.exports = function(api)
                 { $match: { $expr: { $gte: [ { $abs: "$open_amount" }, 0.01 ] } } },
 
                 // sort by account display number, due date, and posting date
-                { $sort: { "account.display_number": 1, "due_date": 1, "posting_date": 1 } }
+                { $sort: { "account.display_number": 1, "due_date": 1, "posting_date": 1, "_id": 1 } }
             ]));
         }
         catch(x) { next(x) }
@@ -845,8 +845,8 @@ module.exports = function(api)
 
                 { $set: { account: "$_id" } },
                 { $unset: "_id" },
-                { $sort: { display_number: 1 } }
-            ]));
+                { $sort: { display_number: 1, account: 1 } }
+            ], { uniqueFields: [ "account" ] }));
         }
         catch(x) { next(x) }
     });

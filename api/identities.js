@@ -852,7 +852,7 @@ module.exports = function(api)
             const types = await Relationship.aggregate([
                 { $match: { type: { $type: "string", $ne: "" } } },
                 { $group: { _id: { type: "$type", icon: "$icon" }, count: { $sum: 1 } } },
-                { $sort: { count: -1 } },
+                { $sort: { count: -1, _id: 1 } },
                 { $group: { _id: "$_id.type", count: { $sum: "$count" }, icons: { $push: "$_id.icon" } } },
                 { $sort: { count: -1, _id: 1 } }
             ]);
