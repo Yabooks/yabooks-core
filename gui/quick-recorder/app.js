@@ -152,7 +152,7 @@ let app = Vue.createApp(
                 }
                 catch(x)
                 {
-                    alert(`Error!\n${x?.message ?? x}`);
+                    alert(`${this.$filters.translate("quick-recorder.error")}\n${x?.message ?? x}`);
                     console.error(x);
                 }
 
@@ -178,7 +178,7 @@ let app = Vue.createApp(
             }
             catch(x)
             {
-                alert("Error!");
+                alert(this.$filters.translate("quick-recorder.error"));
                 console.error(x);
             }
         },

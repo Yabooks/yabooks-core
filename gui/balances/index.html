@@ -125,8 +125,8 @@
                     </tr>
                 </table>
             </div>
-            <button class="newRecord" @click="openQuickRecorder()">
-                Quick Recorder
+            <button class="newRecord" @click="openQuickRecorder()" :title="$filters.translate('balances.quick-recorder')">
+                {{ $filters.translate("balances.quick-recorder") }}
             </button>
             <div v-if="dialog" class="modalShadow" @click.self="dialog = null">
                 <div class="modal">

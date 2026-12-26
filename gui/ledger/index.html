@@ -194,8 +194,8 @@
             <span v-if="error">
                 {{ error }}
             </span>
-            <button class="newRecord" @click="openQuickRecorder()">
-                Quick Recorder
+            <button class="newRecord" @click="openQuickRecorder()" :title="$filters.translate('general-ledger.quick-recorder')">
+                {{ $filters.translate("general-ledger.quick-recorder") }}
             </button>
         </div>
         <script type="text/javascript" src="app.js"></script>

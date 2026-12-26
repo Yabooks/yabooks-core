@@ -27,10 +27,10 @@ Mit 📎 hängst du ein Bild, PDF, eine Text-, Markdown-, CSV- oder JSON-Datei a
 
 ## Änderungen freigeben
 
-YaCob **ändert niemals Daten, ohne zu fragen**. Will es etwas anlegen, ändern oder löschen, zeigt es die geplante Anfrage mit den Schaltflächen **Approve** (freigeben) und **Deny** (ablehnen).
+YaCob **ändert niemals Daten, ohne zu fragen**. Will es etwas anlegen, ändern oder löschen, zeigt es die geplante Anfrage mit den Schaltflächen **Freigeben** und **Ablehnen**.
 
 * Prüfe die Parameter sorgfältig, z. B. Konten, Beträge und Datumsangaben.
-* **Approve** lässt YaCob die Anfrage ausführen, **Deny** lehnt sie ab. Eine abgelehnte Anfrage wiederholt YaCob nicht.
+* **Freigeben** lässt YaCob die Anfrage ausführen, **Ablehnen** lehnt sie ab. Eine abgelehnte Anfrage wiederholt YaCob nicht.
 
 Änderungen durch YaCob werden wie jede andere Änderung im [Prüfprotokoll](settings.de#protokolle) festgehalten.
 

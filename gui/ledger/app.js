@@ -25,14 +25,13 @@ let app = Vue.createApp(
     {
         try
         {
+            // the translations are needed even if there are no records to be shown, e.g. as no business is selected
+            await loadTranslations({ "code*": "general-ledger." });
             await this.loadRecords();
 
             // load tax codes
             let res = await axios.get("/api/v1/tax-codes");
             this.tax_codes = res.data.data;
-
-            // load ui translations
-            await loadTranslations({ "code*": "general-ledger." });
             this.$forceUpdate();
         }
         catch(x)

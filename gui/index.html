@@ -43,7 +43,7 @@
             </nav>
             <div id="shadow" v-if="modal">
                 <iframe id="modal" name="modal" :src="modal"></iframe>
-                <button id="close" @click="openModal(false)" alt="close">&#10006;</button>
+                <button id="close" @click="openModal(false)" :title="$filters.translate('start.close')">&#10006;</button>
             </div>
         </main>
         <script type="text/javascript">
