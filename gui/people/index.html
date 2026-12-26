@@ -10,8 +10,8 @@
     </head>
     <body>
         <main id="identities_list">
-            <div class="identity" v-for="identity in identities.data">
-                <img class="logo" :src="`/api/v1/identities/${identity._id}/picture`" />
+            <div class="identity" v-for="identity in identities">
+                <img class="logo" :src="`/api/v1/identities/${identity._id}/picture`" loading="lazy" alt="" />
                 <span>
                     <a :href="`${identity.kind.toLowerCase()}.html?${identity._id}`">
                         {{ identity.full_name ? identity.full_name : (identity.first_name + " " + identity.last_name) }}
@@ -19,8 +19,9 @@
                 </span>
             </div>
             <button class="newRecord" @click="openNew()" :title="$filters.translate('people.new')">
-                new
+                {{ $filters.translate("people.new") }}
             </button>
+            <p class="empty" v-if="error">{{ error }}</p>
         </main>
         <script type="text/javascript">
             let app = Vue.createApp(
@@ -28,7 +29,8 @@
                 data()
                 {
                     return {
-                        identities: []
+                        identities: [],
+                        error: null
                     };
                 },
 
@@ -36,9 +38,20 @@
                 {
                     await loadTranslations({ "code*": "people." });
 
-                    let res = await axios.get(`/api/v1/identities`);
-                    this.identities = res.data;
-                    this.$forceUpdate();
+                    // the server sends a page at a time, show each one as soon as it has arrived
+                    try
+                    {
+                        for(let total = 1; this.identities.length < total;)
+                        {
+                            const { data } = await axios.get(`/api/v1/identities?limit=500&skip=${this.identities.length}&sort_asc=_id`);
+                            if(!data.data.length)
+                                break;
+
+                            this.identities.push(...data.data);
+                            total = data.total;
+                        }
+                    }
+                    catch(x) { this.error = x?.message || String(x); }
                 },
 
                 methods:

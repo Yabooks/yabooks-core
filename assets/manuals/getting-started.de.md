@@ -25,7 +25,7 @@ Die Leiste am oberen Fensterrand ist immer sichtbar:
 | **Hilfe** | Öffnet diese Hilfe. |
 | **Ausloggen** | Meldet dich auf diesem Gerät ab. Um dich auf allen anderen Geräten abzumelden, verwende dein [Profil](#dein-profil). |
 | **Benachrichtigungen** | Öffnet deine Benachrichtigungen. Die orange Zahl zeigt die ungelesenen an. Auf Telefonen erscheint stattdessen 🔔. |
-| **Unternehmenslogo** (rechts oben) | Das ausgewählte Unternehmen. Fahre mit der Maus darüber, um den Namen zu sehen; ein Klick öffnet **Personen**. |
+| **Unternehmenslogo** (rechts oben) | Das ausgewählte Unternehmen. Fahre mit der Maus darüber, um den Namen zu sehen; ein Klick öffnet seine [Einstellungen](people.de#unternehmen). |
 | **Profilbild** (rechts oben) | Öffnet [dein Profil](#dein-profil). |
 
 Wenn sich das ausgewählte Unternehmen ändert, pulsiert sein Logo kurz und ein Ton erklingt – so arbeitest du nicht versehentlich am falschen Unternehmen.

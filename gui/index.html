@@ -13,7 +13,7 @@
     </head>
     <body>
         <main>
-            <iframe id="main" name="main" src="/login/" @load="updateSessionData()"></iframe>
+            <iframe id="main" name="main" :src="startUrl" @load="updateSessionData()"></iframe>
             <nav>
                 <a :href="(loggedIn ? '/home/' : '/login/')" style="font-weight: bold">
                     {{ $filters.translate("start.home") }}
@@ -34,7 +34,7 @@
                 <span id="session">
                     <img v-if="loggedIn" src="/api/v1/session/profile-picture" id="picture"
                         @click="openModal('/profile/')" />
-                    <a :href="`/people/#/businesses/${selectedBusinessId}`">
+                    <a @click="openModal(`/people/business.html?id=${selectedBusinessId}`)">
                         <img v-if="selectedBusinessId" id="logo" :title="selectedBusinessName"
                             :src="`/api/v1/businesses/${selectedBusinessId}/logo`"
                             :class="{ recentlyChanged: selectedBusinessHasRecentlyChanged }" />
@@ -67,6 +67,9 @@
                 {
                     return {
                         modal: false,
+                        // a page addressed in the url is opened once mounted; the login page would race against it, as it
+                        // leads users who are already signed in to the home screen
+                        startUrl: self.location.hash ? undefined : "/login/",
                         loggedIn: false,
                         notifications: 0,
                         selectedBusinessId: null,
@@ -79,7 +82,8 @@
                 async mounted()
                 {
                     await loadTranslations({ "code*": "start." });
-                    frames.main.location = await this.getDefaultMainUrl();
+                    if(self.location.hash)
+                        frames.main.location = await this.getDefaultMainUrl();
 
                     // ask if application may show system notifications
                     if("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied")
@@ -191,7 +195,7 @@
                     activateSingleUserMode(email, pw) // called from electron desktop.js
                     {
                         this.isInSingleUserMode = true;
-                        frames.main.window.app.login(email, pw);
+                        frames.main.window.app?.login?.(email, pw); // already signed in if another page than the login is open
                     },
 
                     async reloadLanguageFromSession()
@@ -212,6 +216,13 @@
                       * and that this business is shown as selected in the top right corner */
                     async updateSessionData()
                     {
+                        try {
+                            // the frame is still empty, i.e. the page addressed in the url has not been opened yet
+                            if(frames.main.location.href === "about:blank")
+                                return;
+                        }
+                        catch(x) {}
+
                         try {
                             // if URL access is not blocked by cross-origin restrictions, tell the URL to the app
                             window.postMessage({ main_url: frames.main.location.href });
