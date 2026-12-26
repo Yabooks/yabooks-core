@@ -180,8 +180,8 @@ module.exports = function(api)
             if(req.query.read === "true")
                 filters.read = { $ne: null };
 
-            let query = Notification.find(filters, {}, req.pagination).sort({ _id: -1 });
-            res.send({ ...req.pagination, data: await query, total: await query.clone().count() });
+            const data = await Notification.find(filters, {}, req.pagination).sort({ _id: -1 });
+            res.send({ ...req.pagination, data, total: await Notification.countDocuments(filters) });
         }
         catch(x) { next(x) }
     });
