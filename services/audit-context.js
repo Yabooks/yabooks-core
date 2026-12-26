@@ -6,7 +6,8 @@ const storage = new AsyncLocalStorage();
 // without every function having to be handed the request explicitly
 module.exports.middleware = async function(req, _res, next)
 {
-    let actor = { app_id: req.auth?.app_id || null, user_id: null };
+    // session_id tells which session user_id was resolved from, so that e.g. permission checks can reuse it
+    let actor = { app_id: req.auth?.app_id || null, user_id: null, session_id: null };
 
     try
     {
@@ -15,6 +16,7 @@ module.exports.middleware = async function(req, _res, next)
             const { Session } = require("../models/user.js");
             let session = await Session.findOne({ _id: req.auth.session_id }, "user").lean();
             actor.user_id = session?.user || null;
+            actor.session_id = req.auth.session_id;
         }
     }
     catch(x) { /* attribution is best effort and must never block the request */ }
@@ -22,4 +24,4 @@ module.exports.middleware = async function(req, _res, next)
     storage.run(actor, next);
 };
 
-module.exports.getActor = () => storage.getStore() || { app_id: null, user_id: null };
+module.exports.getActor = () => storage.getStore() || { app_id: null, user_id: null, session_id: null };

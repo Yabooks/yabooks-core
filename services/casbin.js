@@ -27,9 +27,17 @@ function getEnforcer()
 
 async function createEnforcer()
 {
+    // keep the policies in the same database as all other data (the adapter would use a separate "casbindb" otherwise),
+    // so that they are covered by dumps and backups and several installations can share one server; the database is
+    // the one mongoose uses, i.e. the one named in the connection string (or mongoose's default if none is named)
+    const connection = require("./connector.js").connection;
+    await connection.asPromise();
+    const database = connection.db.databaseName;
+
     const adapter = await MongoAdapter.newAdapter(
     {
         uri: require("./config.js").mongoUri(),
+        database,
         collection: "casbin",
     });
 
@@ -50,7 +58,7 @@ async function createEnforcer()
         await enforcer.addPolicy(ADMIN_ROLE, "*", "*", "*", "allow");
 
     // policy changes are made through the primary instance, so secondary instances need to pick them up
-    if(process.env.is_secondary_instance)
+    if(require("./config.js").isSecondaryInstance())
         setInterval(() => enforcer.loadPolicy().catch(x =>
             require("./logger.js").Logger.log("error", "could not reload permissions", x?.message || x)), 60000).unref();
 
@@ -71,9 +79,13 @@ async function subjectsOf(req)
 
     if(req?.auth?.session_id)
     {
-        let session = await Session.findOne({ _id: req.auth.session_id }, "user").lean();
-        if(session?.user)
-            subjects.push(subjectOfUser(session.user));
+        // the user of the session was already resolved for this request (see audit-context.js), saving a lookup per check
+        const actor = require("./audit-context.js").getActor();
+        const user = actor.session_id && String(actor.session_id) === String(req.auth.session_id) ? actor.user_id :
+            (await Session.findOne({ _id: req.auth.session_id }, "user").lean())?.user;
+
+        if(user)
+            subjects.push(subjectOfUser(user));
     }
 
     if(req?.auth?.app_id)

@@ -187,7 +187,7 @@ module.exports = function(api)
 
             res.send(await req.paginatedAggregatePipelineWithFilters(Document,
             [
-                { $match: { posted: true } },
+                { $match: { posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
                 { $unwind: "$ledger_transactions" },
                 { $match: {
                     "ledger_transactions.asset": new req.ObjectId(req.params.id),
@@ -263,7 +263,7 @@ module.exports = function(api)
 
             res.send(await req.paginatedAggregatePipelineWithFilters(Document,
             [
-                { $match: { posted: true } },
+                { $match: { posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
                 { $unwind: "$ledger_transactions" },
                 { $match: { $and: [
                     { "ledger_transactions.asset": new req.ObjectId(req.params.id) },
@@ -332,7 +332,7 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "assets", await req.permissions.businessOf(Asset, req.params.id), res);
 
             let [ result ] = await Document.aggregate([
-                { $match: { posted: true } },
+                { $match: { posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
                 { $unwind: "$ledger_transactions" },
                 { $match: {
                     "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id),
@@ -391,7 +391,7 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "assets", await req.permissions.businessOf(Asset, req.params.id), res);
 
             let [ result ] = await Document.aggregate([
-                { $match: { posted: true } },
+                { $match: { posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
                 { $unwind: "$ledger_transactions" },
                 { $match: { $and: [
                     { "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) },

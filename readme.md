@@ -42,6 +42,13 @@ base_url=
 # X-Forwarded-For header, e.g. for limiting failed sign-in attempts per ip address
 TRUST_PROXY=
 
+# Optional: set to true on additional instances sharing the database of a primary instance (default: false)
+is_secondary_instance=false
+
+# Optional: maximum duration of a database read in milliseconds, after which it is aborted (default: 120000, 0 for none);
+# reads of a request are also aborted as soon as its client disconnects
+MONGODB_MAX_TIME_MS=
+
 # Optional: directory that apps installed from packages or the marketplace are extracted to (default: ./installed_apps)
 installed_apps_dir=
 
@@ -169,6 +176,12 @@ npm test
 ```
 
 The tests start the server and an in-memory MongoDB on their own; the MongoDB binary is downloaded on the first run.
+
+## Help pages
+
+The user manual is written in Markdown in `assets/manuals/<page>.<language>.md`, with its screenshots in
+`assets/manuals/screenshots/<language>/`. It is shown at `/manuals/<page>.<language>` (e.g. `/manuals/index.en`) and
+reachable through **Help** in the main menu bar.
 
 ## License
 
