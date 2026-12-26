@@ -11,6 +11,7 @@ let app = Vue.createApp(
             error: null,
             business: null,
             notifications: [],
+            latestNotification: 0,
             hasMore: false, // becomes true once the initial load determines more documents are available
             loadingMore: false,
             latestRequest: 0,
@@ -309,7 +310,7 @@ let app = Vue.createApp(
                         doc.date && this.$filters.formatDate(doc.date),
                         doc.posted && this.$filters.translate("documents.list.deleted-ledger-records")
                     ].filter(Boolean).join(" · ");
-                    this.showNotification(this.$filters.translate("documents.list.deleted").split(">NAME<").join(this.describeDocument(doc)), true, details);
+                    this.showNotification(this.$filters.translate("documents.list.deleted").split(">NAME<").join(this.describeDocument(doc)), { details });
                     this.loadDocuments();
                 }
                 catch(x)
@@ -351,18 +352,27 @@ let app = Vue.createApp(
         showUploadedNotification(doc)
         {
             let name = doc.name || this.$filters.translate("documents.list.unnamed");
-            this.showNotification(this.$filters.translate("documents.list.uploaded").split(">NAME<").join(name), true);
+            this.showNotification(this.$filters.translate("documents.list.uploaded").split(">NAME<").join(name), { doc, duration: 10000 });
         },
 
-        showNotification(message, good = true, details = "")
+        // shows a message for some time; if it is about a document, clicking it opens the document
+        showNotification(message, { details = "", doc = null, duration = 5000 } = {})
         {
-            this.notifications.push({ message, good, details });
-            this.$forceUpdate();
+            const notification = { id: ++this.latestNotification, message, details, doc };
+            this.notifications.push(notification);
+            setTimeout(() => this.dismissNotification(notification), duration);
+        },
 
-            setTimeout(_ => {
-                this.notifications.pop();
-                this.$forceUpdate();
-            }, 5000);
+        dismissNotification({ id })
+        {
+            this.notifications = this.notifications.filter(notification => notification.id !== id);
+        },
+
+        openNotification(notification)
+        {
+            this.dismissNotification(notification);
+            if(notification.doc)
+                this.editDocument(notification.doc);
         }
     }
 });
@@ -380,14 +390,9 @@ async function uploadFiles(files, callback)
                 mime_type: file.type
             });
 
-            let reader = new FileReader();
-            reader.onload = async () =>
-            {
-                const headers = { "Content-Type": file.type ?? "application/octet-stream" };
-                await axios.put(`/api/v1/documents/${doc.data._id}/binary`, new Uint8Array(reader.result), { headers });
-                callback(doc.data);
-            };
-            reader.readAsArrayBuffer(file);
+            const headers = { "Content-Type": file.type || "application/octet-stream" };
+            await axios.put(`/api/v1/documents/${doc.data._id}/binary`, new Uint8Array(await file.arrayBuffer()), { headers });
+            callback(doc.data);
         }
         catch(x)
         {

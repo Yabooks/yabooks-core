@@ -1427,5 +1427,9 @@
     { "code": "consolidation.result-carried-forward", "language": "en", "text": "Result carried forward" },
     { "code": "consolidation.result-carried-forward", "language": "de", "text": "Ergebnisvortrag" },
     { "code": "consolidation.sign-hint", "language": "en", "text": "Debit balances are positive, credit balances are negative." },
-    { "code": "consolidation.sign-hint", "language": "de", "text": "Sollsalden sind positiv, Habensalden negativ dargestellt." }
+    { "code": "consolidation.sign-hint", "language": "de", "text": "Sollsalden sind positiv, Habensalden negativ dargestellt." },
+    { "code": "documents.list.uploaded.open", "language": "en", "text": "Click to open the document in the editor" },
+    { "code": "documents.list.uploaded.open", "language": "de", "text": "Klicken, um den Beleg im Editor zu \u00f6ffnen" },
+    { "code": "documents.list.dismiss", "language": "en", "text": "Dismiss" },
+    { "code": "documents.list.dismiss", "language": "de", "text": "Ausblenden" }
 ]

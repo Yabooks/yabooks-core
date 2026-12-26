@@ -77,11 +77,16 @@
                     {{ $filters.translate("documents.list.upload") }}
                 </button>
             </div>
-            <div id="notification" v-if="notifications?.length > 0" @click="notifications = []">
-                <span v-for="notification in notifications">
-                    {{ notification.message }}
-                    <small v-if="notification.details">{{ notification.details }}</small>
-                </span>
+            <div id="notification" v-if="notifications?.length > 0" role="status">
+                <div class="entry" v-for="notification in notifications" :key="notification.id">
+                    <!-- clicking the notification of an uploaded document opens it, others are just dismissed -->
+                    <button class="message" @click="openNotification(notification)">
+                        {{ notification.message }}
+                        <small v-if="notification.details">{{ notification.details }}</small>
+                        <small v-if="notification.doc">{{ $filters.translate("documents.list.uploaded.open") }}</small>
+                    </button>
+                    <button class="dismiss" :title="$filters.translate('documents.list.dismiss')" @click="dismissNotification(notification)">✕</button>
+                </div>
             </div>
         </div>
         <script type="text/javascript" src="app.js"></script>

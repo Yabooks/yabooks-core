@@ -40,7 +40,8 @@ More documents are loaded automatically as you scroll down.
 * drag files from your computer and drop them onto the **+** button.
 
 Every file becomes a new draft document. PDFs and images get a preview and a thumbnail.
-Open the document afterwards to add its details and ledger transactions, or record it with the [quick recorder](quick-recorder.en) by dropping the file into its input field.
+After the upload, a message appears for a short time; **click it to open the document in the [document editor](document-editor.en)**, or click ✕ to dismiss it.
+Add the details and ledger transactions there, or record it with the [quick recorder](quick-recorder.en) by dropping the file into its input field.
 
 > 💡 **Tip:** Apps, e.g. for scanning or e-mail import, can add documents automatically.
 
