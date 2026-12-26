@@ -49,14 +49,55 @@ test("sorting by _id itself is possible", async () =>
     expect(ids).toEqual([ ...ids ].sort().reverse());
 });
 
-test("tax transactions of the same day have a definite order", async () =>
+// the responses of tax transactions hold no ids, but amounts tell the postings apart; the last one has the lowest id
+describe("tax transactions of the same day have a definite order", () =>
 {
-    // the response holds no ids, but amounts tell the postings apart; the last one has the lowest id
-    const amounts = await pageThrough(`tax-transactions?tax_code=${business.taxCodes.output}`, "amount");
-    expect(amounts.map(cents)).toEqual(Array.from({ length: COUNT }, (_, i) => (i - COUNT) * 100));
+    const amounts = Array.from({ length: COUNT }, (_, i) => (i - COUNT) * 100);
 
-    const { data } = await ok("GET", `/api/v1/businesses/${business.id}/tax-transactions?tax_code=${business.taxCodes.output}&limit=1`);
-    expect(data[0]).not.toHaveProperty("_id");
+    test.each([
+        [ "by default", "", amounts ],
+        [ "sorted ascending", "&sort_asc=document_date", amounts ],
+        [ "sorted descending", "&sort_desc=document_date", [ ...amounts ].reverse() ]
+    ])("%s", async (_name, query, expected) =>
+    {
+        const path = `tax-transactions?tax_code=${business.taxCodes.output}${query}`;
+        expect((await pageThrough(path, "amount")).map(cents)).toEqual(expected);
+        expect((await ok("GET", `/api/v1/businesses/${business.id}/${path}`)).data[0]).not.toHaveProperty("_id");
+    });
+});
+
+test("documents are listed without their thumbnails", async () =>
+{
+    const { data } = await ok("GET", `/api/v1/businesses/${business.id}/documents`);
+    expect(data).toHaveLength(COUNT);
+    for(let document of data)
+        expect(document).not.toHaveProperty("thumbnail");
+});
+
+describe("lists without a sorting of their own have a definite order", () =>
+{
+    test.each([ [ "documents", COUNT ], [ "cost-ledger", COUNT ] ])("%s", async (path, total) =>
+    {
+        const ids = await pageThrough(path);
+        expect(new Set(ids).size).toBe(total);
+        expect(ids).toEqual([ ...ids ].sort());
+    });
+
+    test("tax balances", async () =>
+    {
+        const other = await setupBusiness("Tax balances business"), codes = [ "K", "C", "H", "A", "L", "E", "B", "J", "D", "I", "G", "F" ];
+        for(let tax_sub_code_base of codes)
+            await other.post(DAY, [ [ "bank", 1 ], [ "revenue", -1, { tax_code_base: other.taxCodes.output, tax_sub_code_base } ] ]);
+
+        const listed = [];
+        for(let skip = 0; skip < codes.length; skip += 5)
+            listed.push(...(await ok("GET", `/api/v1/businesses/${other.id}/tax-balances?skip=${skip}&limit=5`)).data.map(row => row.tax_sub_code));
+        expect(listed).toEqual([ ...codes ].sort());
+
+        const { data: accounts } = await ok("GET", `/api/v1/businesses/${other.id}/tax-reconciliation`);
+        expect(accounts).toHaveLength(1);
+        expect(accounts[0].tax_codes).toHaveLength(codes.length);
+    });
 });
 
 test("cost centers of the same number have a definite order", async () =>
@@ -64,11 +105,7 @@ test("cost centers of the same number have a definite order", async () =>
     for(let i = 0; i < 6; ++i)
         await ok("POST", `/api/v1/businesses/${business.id}/cost-centers`, { display_number: "500", display_name: unique() });
 
-    const pages = [];
-    for(let skip of [ 1, 4 ]) // the first one is number 100
-        pages.push(...(await ok("GET", `/api/v1/businesses/${business.id}/cost-centers?skip=${skip}&limit=3`)).data);
-
-    const ids = pages.map(costCenter => costCenter._id);
+    const ids = (await pageThrough("cost-centers")).slice(1); // the first one is number 100
     expect(new Set(ids).size).toBe(6);
     expect(ids).toEqual([ ...ids ].sort());
 });

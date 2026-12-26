@@ -133,9 +133,8 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "documents", req.params.id, res);
 
             res.send(await req.paginatedAggregatePipelineWithFilters(Document, [
-                { $match: { business: new req.ObjectId(req.params.id) } },
-                { $project: { thumbnail: 0 } }
-            ]));
+                { $match: { business: new req.ObjectId(req.params.id) } }
+            ], { hiddenFields: [ "thumbnail" ] })); // not by a $project, which would prevent sorting by an index
         }
         catch(x) { next(x) }
     });

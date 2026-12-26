@@ -158,7 +158,8 @@ module.exports = function(api)
                 { $lookup: { from: CostCenter.collection.collectionName, localField: "_id", foreignField: "_id", as: "cost_center" } },
                 { $unwind: "$cost_center" },
                 { $replaceRoot: { newRoot: { $mergeObjects: [ "$$ROOT", "$cost_center" ] } } },
-                { $project: { cost_center: 0 } }
+                { $project: { cost_center: 0 } },
+                { $sort: { display_number: 1, _id: 1 } }
             ]));
         }
         catch(x) { next(x) }

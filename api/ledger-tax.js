@@ -209,7 +209,7 @@ module.exports = function(api)
                     tax_sub_code: "$_id.tax_sub_code",
                     tax_percent: "$_id.tax_percent" } },
                 { $project: { _id: 0, tax_complete: 0, tax_base_complete: 0 } }
-            ]));
+            ], { uniqueFields: [ "tax_code", "tax_sub_code", "tax_percent", "currency" ] }));
         }
         catch(x) { next(x) }
     });
@@ -436,6 +436,7 @@ module.exports = function(api)
                 } },
 
                 // group by ledger account and format response
+                { $sort: { "_id.code": 1, "_id.sub_code": 1, "_id.tax_percent": 1, "_id.currency": 1 } },
                 { $group: { _id: "$_id.account",
                     display_number: { $first: "$display_number" },
                     display_name: { $first: "$display_name" },
@@ -467,7 +468,8 @@ module.exports = function(api)
                     ],
                     as: "no_tax_code_lookup" } },
                 { $set: { no_tax_code: { $ifNull: [ { $first: "$no_tax_code_lookup.amount" }, 0 ] } } },
-                { $unset: "no_tax_code_lookup" }
+                { $unset: "no_tax_code_lookup" },
+                { $sort: { display_number: 1, _id: 1 } }
             ]));
         }
         catch(x) { next(x) }
@@ -684,9 +686,8 @@ module.exports = function(api)
             [
                 ...legPipeline("tax_code", "tax_sub_code", "tax"),
                 { $unionWith: { coll: Document.collection.collectionName, pipeline: legPipeline("tax_code_base", "tax_sub_code_base", "tax_base") } },
-                { $sort: { document_date: 1, external_reference: 1, _id: 1, kind: 1 } },
-                { $unset: "_id" }
-            ]));
+                { $sort: { document_date: 1, external_reference: 1, _id: 1, kind: 1 } }
+            ], { uniqueFields: [ "_id", "kind" ], hiddenFields: [ "_id" ] })); // ids of the ledger transactions
         }
         catch(x) { next(x) }
     });

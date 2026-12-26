@@ -352,7 +352,7 @@ const Document = mongoose.model("Document", (function()
     // TODO check if tax codes are valid
     schema.path("ledger_transactions").validate(assetValidation, "asset_alteration must be set iff asset is mentioned");
     schema.path("ledger_transactions").validate(noTaxOnAlternateLedgerValidation, "may not record withholding tax on alternate ledger only");
-    schema.path("business").index(true);
+    schema.index({ business: 1, _id: 1 }); // documents of a business in their default order
     schema.path("type").index(true);
     schema.path("internal_reference").index(true);
     schema.path("external_reference").index(true);
