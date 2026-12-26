@@ -209,7 +209,7 @@ the server, or run `docker compose up -d --build`.
 npm test
 ```
 
-The tests start an in-memory MongoDB (downloaded on the first run) and the server itself (`node index.js`), and test the general ledger, tax, cost accounting, consolidation and permission endpoints through the API; no `.env` or MongoDB instance is needed. Set `YABOOKS_TEST_VERBOSE=1` to see the server output.
+The tests start an in-memory MongoDB (downloaded on the first run) and the server itself (`node index.js`), and test the general ledger, tax, cost accounting, consolidation, permission and app endpoints through the API; no `.env` or MongoDB instance is needed. Set `YABOOKS_TEST_VERBOSE=1` to see the server output.
 
 ## Desktop mode
 
@@ -218,6 +218,22 @@ YaBooks Core can also run with certain limitations as an Electron desktop app in
 ```bash
 npm run desktop
 ```
+
+## Start commands of apps
+
+Apps running on the server are started with the command `auto_start_command` in the directory `install_path`. As this allows
+running anything on the server, apps cannot change these fields themselves: if an app sends them with
+`PATCH /api/v1/apps/{id}`, they are stored separately as `requested_executable`, and every active administrator gets a task.
+
+* The response contains the state of the request as `executable`: `pending`, `approved` (already in use) or `rejected`. An app
+  may send the same values on every start; administrators are only asked once.
+* The first administrator to approve or reject the request on the apps page decides for
+  everyone, and the tasks of all others are removed. After an approval, the app is (re)started with the new command.
+* Only administrators themselves may decide, not apps, even if they have the administrator role
+  (`POST /api/v1/apps/executable-requests/{id}`).
+
+An app with the administrator role can still do everything else an administrator can, e.g. create users. Only assign it to
+apps you trust completely. See `services/app-executable.js` for how it works.
 
 ## Consolidated balances
 

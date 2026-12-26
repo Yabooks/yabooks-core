@@ -68,7 +68,7 @@ Neue Benachrichtigungen erscheinen auch als Systembenachrichtigung deines Betrie
 
 * Klicke auf den Punkt links, um eine Benachrichtigung als gelesen oder ungelesen zu markieren.
 * **öffnen** führt zur zugehörigen Seite, z. B. einem Beleg.
-* 🗑️ löscht eine Benachrichtigung. Aufgaben (🤹) können nicht gelöscht werden; sie werden von der App abgeschlossen, die sie erstellt hat.
+* 🗑️ löscht eine Benachrichtigung. Aufgaben (🤹) können nicht gelöscht werden; sie verschwinden, sobald sie erledigt sind. Administratorinnen und Administratoren erhalten z. B. eine Aufgabe, wenn eine App ihren [Startbefehl ändern](apps.de#startbefehle-freigeben) möchte.
 * <kbd>Esc</kbd> oder ✖ schließt die Benachrichtigungszentrale.
 
 ## Dein Profil

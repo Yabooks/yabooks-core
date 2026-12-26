@@ -24,6 +24,20 @@ module.exports.push = function(notification)
             ws.send(JSON.stringify(notification));
 };
 
+/** deletes the notifications matching a filter and tells the open connections of their users, e.g. to update their counters */
+module.exports.remove = async function(filter)
+{
+    const { Notification } = require("../models/notification.js");
+
+    const notifications = await Notification.find(filter, "user").lean();
+    await Notification.deleteMany({ _id: { $in: notifications.map(notification => notification._id) } });
+
+    // marked as app notification, which clients not knowing about removals ignore
+    for(let { _id, user } of notifications)
+        if(user)
+            module.exports.push({ user, type: "app_notification", removed: _id });
+};
+
 /** stores a notification and pushes it to its user in real time */
 module.exports.notify = async function(data)
 {

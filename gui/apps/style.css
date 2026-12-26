@@ -289,3 +289,32 @@ input, select
     .role { flex-direction: column; }
     .role select { width: 100%; flex: none; }
 }
+
+/* executables apps asked for */
+
+.requests
+{
+    background: var(--background);
+    border: 1px solid var(--warning-color);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 20px;
+}
+
+.requests h2 { margin: 0; font-size: 16px; }
+.requests .hint { margin: 4px 0 0; color: var(--text-secondary); }
+.requests .request { border-top: 1px solid var(--border-color); margin-top: 14px; padding-top: 14px; }
+.requests h3 { margin: 0 0 8px; font-size: 14px; }
+.requests h3 small { color: var(--text-secondary); font-weight: 400; overflow-wrap: anywhere; }
+.requests dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 12px; }
+.requests dt { color: var(--text-secondary); }
+.requests dd { margin: 0; min-width: 0; }
+.requests code { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border-radius: 4px; padding: 1px 5px; }
+.requests .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.requests .badge.rejected { margin-left: 6px; background: var(--danger-soft); color: var(--danger-color); }
+
+@media (max-width: 600px)
+{
+    .requests dl { grid-template-columns: 1fr; gap: 2px; }
+    .requests dd { margin-bottom: 6px; }
+}

@@ -2,7 +2,6 @@
 {
     display: grid;
     grid-template-columns: auto 1fr auto;
-    grid-template-rows: auto auto auto;
     grid-template-areas:
         "indicator title timestamp"
         "indicator description description"
@@ -78,6 +77,8 @@
     font-size: 0.95rem;
     line-height: 1.4;
     color: #cccccc;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .notification .link
@@ -135,13 +136,12 @@
     opacity: 0.7;
 }
 
-/* phones: the time is shown below the title */
+/* phones */
 @media (max-width: 600px)
 {
     .notification
     {
         grid-template-columns: auto 1fr;
-        grid-template-rows: auto;
         grid-template-areas:
             "indicator title"
             "indicator timestamp"
@@ -151,5 +151,4 @@
     }
 
     .notification .timestamp { justify-self: start; }
-    .notification .description { overflow-wrap: anywhere; }
 }

@@ -32,6 +32,9 @@ let app = Vue.createApp(
     {
         return {
             apps: [],
+            executableRequests: [], // only for administrators
+            deciding: false,
+            administrator: false,
             permissions: {},
             roles: [],
             businesses: [],
@@ -83,7 +86,9 @@ let app = Vue.createApp(
         try
         {
             await loadTranslations({ "code*": "apps-registry." });
-            this.permissions = (await axios.get("/api/v1/session/permissions")).data.permissions;
+            const { permissions, administrator } = (await axios.get("/api/v1/session/permissions")).data;
+            this.permissions = permissions;
+            this.administrator = administrator;
             await this.reloadList();
 
             // entrypoint from the marketplace: /apps/?subscription_key=... opens the install dialog with the code entered
@@ -122,6 +127,29 @@ let app = Vue.createApp(
         {
             let res = await axios.get(`/api/v1/apps?limit=1000`);
             this.apps = res.data.data;
+
+            if(this.administrator)
+                this.executableRequests = (await axios.get("/api/v1/apps/executable-requests")).data.data;
+        },
+
+        // approves or rejects the executable an app asked for, which removes the task for all administrators
+        async decide(request, approve)
+        {
+            if(approve && !confirm(this.$filters.translate("apps-registry.executable.confirm-approve")))
+                return;
+
+            this.deciding = true;
+            try
+            {
+                await axios.post(`/api/v1/apps/executable-requests/${request._id}`, { approve, reconsider: request.status === "rejected" });
+            }
+            catch(x)
+            {
+                alert(x?.response?.status === 409 ? this.$filters.translate("apps-registry.executable.already-decided") : this.errorMessage(x));
+            }
+
+            this.deciding = false;
+            await this.reloadList();
         },
 
         openMarket()

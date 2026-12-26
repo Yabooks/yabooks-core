@@ -160,6 +160,16 @@
                         {
                             const msg = JSON.parse(event.data);
 
+                            // a notification has been removed, e.g. a task someone else completed
+                            if(msg.removed)
+                            {
+                                const counter = await axios.get("/api/v1/notifications?limit=0&read=false&type=user_notification");
+                                this.notifications = counter.data.total;
+                                try { frames.modal?.postMessage({ notification_removed: msg.removed }, self.location.origin); }
+                                catch(x) {}
+                                return;
+                            }
+
                             // do not notify about app notifications as they are not meant to be handled by the user
                             if(msg.type == "app_notification")
                                 return;

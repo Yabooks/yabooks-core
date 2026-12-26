@@ -29,6 +29,33 @@
                 </nav>
             </header>
 
+            <!-- executables apps asked for; they are only used once an administrator approved them -->
+            <section class="requests" v-if="executableRequests.length">
+                <h2>{{ $filters.translate("apps-registry.executable.title") }}</h2>
+                <p class="hint">{{ $filters.translate("apps-registry.executable.hint") }}</p>
+                <div class="request" v-for="app in executableRequests" :key="app.requested_executable._id">
+                    <h3>
+                        {{ app.name }} <small>{{ app.bundle_id || app._id }}</small>
+                        <span class="badge rejected" v-if="app.requested_executable.status === 'rejected'">{{ $filters.translate("apps-registry.executable.rejected") }}</span>
+                    </h3>
+                    <dl>
+                        <dt>{{ $filters.translate("apps-registry.executable.command") }}</dt>
+                        <dd><code>{{ app.requested_executable.auto_start_command }}</code></dd>
+                        <dt>{{ $filters.translate("apps-registry.executable.path") }}</dt>
+                        <dd><code>{{ app.requested_executable.install_path }}</code></dd>
+                        <template v-if="app.auto_start_command">
+                            <dt>{{ $filters.translate("apps-registry.executable.current") }}</dt>
+                            <dd><code>{{ app.auto_start_command }}</code> · <code>{{ app.install_path }}</code></dd>
+                        </template>
+                    </dl>
+                    <div class="actions">
+                        <button class="primary" :disabled="deciding" @click="decide(app.requested_executable, true)">{{ $filters.translate("apps-registry.executable.approve") }}</button>
+                        <button class="danger" v-if="app.requested_executable.status === 'pending'" :disabled="deciding"
+                            @click="decide(app.requested_executable, false)">{{ $filters.translate("apps-registry.executable.reject") }}</button>
+                    </div>
+                </div>
+            </section>
+
             <div class="grid">
                 <div v-for="app in apps" class="card" :key="app._id">
                     <div class="app">

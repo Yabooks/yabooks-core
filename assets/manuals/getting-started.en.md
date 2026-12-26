@@ -68,7 +68,7 @@ New notifications also appear as system notifications of your operating system i
 
 * Click the dot on the left to mark a notification as read or unread.
 * Click **open** to go to the related page, e.g. a document.
-* Click 🗑️ to delete a notification. Tasks (🤹) cannot be deleted; they are completed by the app that created them.
+* Click 🗑️ to delete a notification. Tasks (🤹) cannot be deleted; they disappear once they are completed. Administrators, for example, receive a task when an app wants to [change its start command](apps.en#approving-start-commands).
 * Press <kbd>Esc</kbd> or click ✖ to close the notification center.
 
 ## Your Profile

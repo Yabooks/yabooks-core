@@ -103,7 +103,7 @@ module.exports = function(api)
         try
         {
             // users may only notify themselves, e.g. to hand a document over to their second screen; apps may notify anyone
-            const body = omit(req.body, "_id", "__v", "owned_by", "read");
+            const body = omit(req.body, "_id", "__v", "owned_by", "read", "executable_request");
             if(!req.auth?.app_id)
             {
                 const user = await userOf(req);

@@ -26,6 +26,17 @@ const App = mongoose.model("App", (function()
         translated_names: [ translationSchema ]
     }, { _id: false });
 
+    // an executable the app asks to be run with; it is kept apart from install_path and auto_start_command and only copied
+    // there once an administrator approved it (see services/app-executable.js); its id identifies exactly this request
+    const requestedExecutableSchema = new mongoose.Schema(
+    {
+        install_path: { type: String, required: true },
+        auto_start_command: { type: String, required: true },
+        status: { type: String, enum: [ "pending", "rejected" ], default: "pending" }, // approved ones are removed
+        requested_at: { type: Date, default: () => new Date() },
+        decided_by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }
+    });
+
     const schemaDefinition = (
     {
         bundle_id: { type: String, index: { unique: true, sparse: true } }, // apps registered without a bundle id have none
@@ -39,6 +50,7 @@ const App = mongoose.model("App", (function()
         redirect_uris: [ String ], // for oauth flow
         install_path: String,
         auto_start_command: String,
+        requested_executable: requestedExecutableSchema,
         license_key: String,
         market_subscription_key: String, // subscription code the app was installed with from the marketplace
         pid: String,

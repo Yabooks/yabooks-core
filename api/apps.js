@@ -1,6 +1,7 @@
 const { App } = require("../models/app.js"), jwt = require("jsonwebtoken"), { subjectOfApp } = require("../services/casbin.js");
-const { roleAssignmentRule } = require("../services/permissions.js"), installer = require("../services/app-installer.js");
-const fs = require("node:fs"), path = require("node:path"), multer = require("multer"), { isSafeLink } = require("../services/sanitize.js");
+const { roleAssignmentRule, isRequestedByAdministrator } = require("../services/permissions.js"), installer = require("../services/app-installer.js");
+const { requestExecutable, resolveExecutable, decideExecutable, removeTasks } = require("../services/app-executable.js");
+const fs = require("node:fs"), multer = require("multer"), { isSafeLink } = require("../services/sanitize.js");
 const appToAppTokenSecret = App.appToAppTokenSecret;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 512 * 1024 * 1024 } });
 
@@ -49,7 +50,7 @@ async function installPackage(req, buffer, access, market_subscription_key = und
         description: pkg.pkg.description,
         market_subscription_key
     });
-    app.install_path = path.join(installer.appsDirectory(), String(app._id));
+    app.install_path = installer.directoryOfApp(app._id);
     app.auto_start_command = `node ${JSON.stringify(pkg.main)}`;
 
     const role = await roleAssignmentRule(req.permissions, req, subjectOfApp(app._id), access);
@@ -356,6 +357,128 @@ module.exports = function(api)
         catch(x) { next(x) }
     });
 
+    // executables of apps are decided on by administrators themselves, never by an app, even if it acts for an administrator
+    const requireAdministratorInPerson = async (req, res) =>
+    {
+        if(!req.auth?.app_id && await isRequestedByAdministrator(req.permissions, req))
+            return;
+
+        res.status(403).send({ error: "permission denied", details: "only administrators may decide on executables of apps" });
+        throw "handled";
+    };
+
+    /**
+     * @openapi
+     * /api/v1/apps/executable-requests:
+     *   get:
+     *     summary: List requested executables of apps
+     *     description: >-
+     *       Returns the executables apps asked to be run with that are waiting for a decision or have been rejected, along
+     *       with the ones currently in use. Only available to administrators, not to apps.
+     *     tags:
+     *       - apps
+     *     responses:
+     *       200:
+     *         description: >-
+     *           Requested executables
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 data:
+     *                   type: array
+     *                   items:
+     *                     type: object
+     *                     properties:
+     *                       _id: { type: string, description: ID of the app }
+     *                       name: { type: string }
+     *                       bundle_id: { type: string }
+     *                       install_path: { type: string, description: directory currently in use }
+     *                       auto_start_command: { type: string, description: command currently in use }
+     *                       requested_executable:
+     *                         type: object
+     *                         properties:
+     *                           _id: { type: string, description: ID of the request }
+     *                           install_path: { type: string }
+     *                           auto_start_command: { type: string }
+     *                           status: { type: string, enum: [ pending, rejected ] }
+     *                           requested_at: { type: string, format: date-time }
+     *       403:
+     *         description: >-
+     *           Not an administrator
+     */
+    api.get("/api/v1/apps/executable-requests", async (req, res, next) =>
+    {
+        try
+        {
+            await requireAdministratorInPerson(req, res);
+            res.send({ data: await App.find({ requested_executable: { $ne: null } },
+                "name bundle_id install_path auto_start_command requested_executable").sort({ _id: 1 }).lean() });
+        }
+        catch(x) { next(x) }
+    });
+
+    /**
+     * @openapi
+     * /api/v1/apps/executable-requests/{id}:
+     *   post:
+     *     summary: Approve or reject a requested executable of an app
+     *     description: >-
+     *       The first decision counts and removes the tasks of all administrators. An approved executable replaces the current
+     *       one and the app is (re)started with it. A rejection can be revised by approving with reconsider set to true.
+     *       Only available to administrators, not to apps.
+     *     tags:
+     *       - apps
+     *     parameters:
+     *       - in: path
+     *         name: id
+     *         required: true
+     *         schema:
+     *           type: string
+     *         description: >-
+     *           ID of the request (requested_executable._id)
+     *     requestBody:
+     *       required: true
+     *       content:
+     *         application/json:
+     *           schema:
+     *             type: object
+     *             required: [ approve ]
+     *             properties:
+     *               approve: { type: boolean }
+     *               reconsider: { type: boolean, description: approve an executable that has been rejected before }
+     *     responses:
+     *       200:
+     *         description: >-
+     *           Successful response
+     *       400:
+     *         description: >-
+     *           approve is not a boolean
+     *       403:
+     *         description: >-
+     *           Not an administrator
+     *       409:
+     *         description: >-
+     *           Already decided on by someone else, or replaced by a newer request
+     */
+    api.post("/api/v1/apps/executable-requests/:id", async (req, res, next) =>
+    {
+        try
+        {
+            await requireAdministratorInPerson(req, res);
+
+            if(typeof req.body?.approve !== "boolean")
+                return res.status(400).send({ error: "bad request", details: "approve must be true or false" });
+
+            if(!await decideExecutable(req.params.id, req.body.approve, { reconsider: req.body.reconsider === true }))
+                return res.status(409).send({ error: "conflict", details: "this request has already been decided on or replaced by a newer one" });
+
+            res.send({ success: true });
+        }
+        catch(x) { next(x) }
+    });
+
     /**
      * @openapi
      * /api/v1/apps/{id}:
@@ -409,6 +532,10 @@ module.exports = function(api)
 
             if(!app)
                 return res.status(404).send({ error: "not found" });
+
+            // the state of a requested executable is only of interest to the app itself
+            if(String(req.auth?.app_id) !== String(app._id))
+                delete app.requested_executable;
 
             // if request is from one app about another, include a short-lived token to authenticate app to app communication
             if(req?.auth?.app_id && String(req.auth.app_id) !== String(app._id))
@@ -490,7 +617,10 @@ module.exports = function(api)
      *     summary: Update an app
      *     description: >-
      *       Lets an app change its own name, description and other details; only the app itself may do so. Its secret,
-     *       license key, marketplace subscription code and installation details cannot be changed.
+     *       license key and marketplace subscription code cannot be changed. For security reasons, a new install_path or
+     *       auto_start_command does not take effect right away: it is stored as requested_executable, and all
+     *       administrators get a task to approve or reject it. Once one of them approved it, the app is (re)started with
+     *       it. Requesting an executable again that is already approved, pending or rejected has no effect.
      *     tags:
      *       - apps
      *     parameters:
@@ -519,6 +649,13 @@ module.exports = function(api)
      *                 success:
      *                   type: boolean
      *                   example: true
+     *                 executable:
+     *                   type: string
+     *                   enum: [ approved, pending, rejected ]
+     *                   description: state of the executable, only if install_path or auto_start_command is part of the request
+     *       400:
+     *         description: >-
+     *           Invalid app details or executable
      *       403:
      *         description: >-
      *           Request is not authenticated as the app itself
@@ -530,8 +667,11 @@ module.exports = function(api)
             if(!req.auth || req.auth.app_id != req.params.id)
                 return res.status(403).send({ error: "not allowed", details: "app details can only be altered by the app itself" });
 
-            await App.updateOne({ _id: req.params.id }, pickEditable(req.body));
-            res.send({ success: true });
+            // validate everything before changing anything
+            const fields = pickEditable(req.body), executable = await resolveExecutable(req.params.id, req.body);
+
+            await App.updateOne({ _id: req.params.id }, fields);
+            res.send({ success: true, ...(executable ? { executable: await requestExecutable(req.permissions, req.params.id, executable) } : {}) });
         }
         catch(x) { next(x) }
     });
@@ -581,17 +721,18 @@ module.exports = function(api)
             // require permission to delete apps to remove an app
             await req.permissions.requirePermission(req, "delete", "apps", null, res);
 
-            const app = await App.findOne({ _id: req.params.id }, { install_path: true }).catch(() => null);
+            const app = await App.findOne({ _id: req.params.id }, { requested_executable: true }).catch(() => null);
             if(!app)
                 return res.status(404).send({ error: "not found" });
 
             // shutdown app and delete its files, if it has been installed from a package
             await App.stopApp(app._id);
-            if(installer.isWithinAppsDirectory(app.install_path))
-                await fs.promises.rm(app.install_path, { recursive: true, force: true });
+            await fs.promises.rm(installer.directoryOfApp(app._id), { recursive: true, force: true });
 
             // delete app and its permissions
             await App.deleteOne({ _id: req.params.id });
+            if(app.requested_executable)
+                await removeTasks(app.requested_executable._id);
             await req.permissions.removeFilteredGroupingPolicy(0, subjectOfApp(req.params.id));
             await req.permissions.removeFilteredPolicy(0, subjectOfApp(req.params.id));
             res.send({ success: true });
