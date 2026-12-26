@@ -208,7 +208,7 @@ module.exports = function(api)
                 { $unwind: "$account" },
                 { $lookup: { from: Identity.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "business_partner" } },
                 { $unwind: { path: "$business_partner", preserveNullAndEmptyArrays: true } },
-                { $sort: { "posting_date": 1 } }
+                { $sort: { "posting_date": 1, "_id": 1 } } // _id for a definite order across pages
             ]));
         }
         catch(x) { next(x) }
@@ -287,7 +287,7 @@ module.exports = function(api)
                 { $unwind: "$account" },
                 { $lookup: { from: Identity.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "business_partner" } },
                 { $unwind: { path: "$business_partner", preserveNullAndEmptyArrays: true } },
-                { $sort: { "posting_date": 1 } }
+                { $sort: { "posting_date": 1, "_id": 1 } } // _id for a definite order across pages
             ]));
         }
         catch(x) { next(x) }
