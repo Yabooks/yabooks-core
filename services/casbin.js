@@ -71,9 +71,13 @@ async function subjectsOf(req)
 
     if(req?.auth?.session_id)
     {
-        let session = await Session.findOne({ _id: req.auth.session_id }, "user").lean();
-        if(session?.user)
-            subjects.push(subjectOfUser(session.user));
+        // the user of the session was already resolved for this request (see audit-context.js), saving a lookup per check
+        const actor = require("./audit-context.js").getActor();
+        const user = actor.session_id && String(actor.session_id) === String(req.auth.session_id) ? actor.user_id :
+            (await Session.findOne({ _id: req.auth.session_id }, "user").lean())?.user;
+
+        if(user)
+            subjects.push(subjectOfUser(user));
     }
 
     if(req?.auth?.app_id)
