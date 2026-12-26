@@ -161,7 +161,7 @@ App.startApp = async function(app)
         PATH: process.env.PATH,
         LOG_LEVEL: require("../services/settings.js").Settings.get("log_level").toUpperCase(),
         YABOOKS_CORE_BASE_URL: process.env.base_url || `http://localhost:${process.env.port}/`,
-        YABOOKS_IS_SECONDARY_INSTANCE: process.env.is_secondary_instance,
+        YABOOKS_IS_SECONDARY_INSTANCE: String(require("../services/config.js").isSecondaryInstance()), // the sdk only accepts "true"
         YABOOKS_APP_ID: app._id,
         YABOOKS_APP_SECRET: app.secret,
         YABOOKS_APP_LICENSE_KEY: app.license_key || app.market_subscription_key // read by the yabooks-app sdk (getLicenseKey)

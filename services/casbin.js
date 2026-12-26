@@ -27,9 +27,17 @@ function getEnforcer()
 
 async function createEnforcer()
 {
+    // keep the policies in the same database as all other data (the adapter would use a separate "casbindb" otherwise),
+    // so that they are covered by dumps and backups and several installations can share one server; the database is
+    // the one mongoose uses, i.e. the one named in the connection string (or mongoose's default if none is named)
+    const connection = require("./connector.js").connection;
+    await connection.asPromise();
+    const database = connection.db.databaseName;
+
     const adapter = await MongoAdapter.newAdapter(
     {
         uri: require("./config.js").mongoUri(),
+        database,
         collection: "casbin",
     });
 
@@ -50,7 +58,7 @@ async function createEnforcer()
         await enforcer.addPolicy(ADMIN_ROLE, "*", "*", "*", "allow");
 
     // policy changes are made through the primary instance, so secondary instances need to pick them up
-    if(process.env.is_secondary_instance)
+    if(require("./config.js").isSecondaryInstance())
         setInterval(() => enforcer.loadPolicy().catch(x =>
             require("./logger.js").Logger.log("error", "could not reload permissions", x?.message || x)), 60000).unref();
 

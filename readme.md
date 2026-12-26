@@ -42,6 +42,9 @@ base_url=
 # X-Forwarded-For header, e.g. for limiting failed sign-in attempts per ip address
 TRUST_PROXY=
 
+# Optional: set to true on additional instances sharing the database of a primary instance (default: false)
+is_secondary_instance=false
+
 # Optional: maximum duration of a database read in milliseconds, after which it is aborted (default: 120000, 0 for none);
 # reads of a request are also aborted as soon as its client disconnects
 MONGODB_MAX_TIME_MS=
