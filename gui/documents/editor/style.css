@@ -121,18 +121,41 @@ main
 
 @media screen and (max-width: 1499px)
 {
+    /* the menu stays visible while scrolling and may take several lines */
+    main
+    {
+        height: 100%;
+        margin-top: 0;
+    }
+
+    nav.menubar
+    {
+        top: 0;
+        z-index: 100;
+        height: auto;
+        display: flex;
+        flex-wrap: wrap;
+        min-height: 75px;
+        position: sticky;
+        justify-content: center;
+        backdrop-filter: blur(12px);
+    }
+
     #preview
     {
         border: 0;
         width: 100%;
-        min-height: 100%;
+        display: block;
+        height: calc(100% - 75px);
     }
 
     #tabs
     {
         width: 100%;
+        box-sizing: border-box;
         position: relative;
-        min-height: calc(100% + 75px);
+        scroll-margin-top: 75px;
+        min-height: calc(100% - 75px);
     }
 }
 
@@ -892,6 +915,54 @@ main #tabs
 }
 
 /* Responsive adjustments */
+@media (max-width: 1000px)
+{
+    nav.menubar
+    {
+        min-height: 0;
+        padding: 4px 0;
+    }
+
+    nav.menubar .menuitem
+    {
+        margin: 2px;
+        padding: 2px 4px;
+        min-width: 66px;
+    }
+
+    nav.menubar .menuitem .icon
+    {
+        font-size: 22px;
+    }
+
+    nav.menubar .menuitem label
+    {
+        font-size: 11px;
+    }
+
+    #tabs
+    {
+        scroll-margin-top: 110px;
+    }
+
+    /* leave some of the tab visible below the preview */
+    #preview
+    {
+        height: 60%;
+    }
+
+    main .item
+    {
+        margin: 20px 0;
+    }
+
+    /* tables wider than the screen scroll within their box */
+    main .item
+    {
+        overflow-x: auto;
+    }
+}
+
 @media (max-width: 680px)
 {
     #tabs
@@ -1267,4 +1338,18 @@ main #tabs
     font-size: 12px;
     margin-top: 6px;
     text-align: left;
+}
+
+/* phones: form-like tables put the label above its input, wider tables scroll within their card */
+@media screen and (max-width: 600px)
+{
+    .tab { padding-left: 0 !important; padding-right: 0 !important; }
+    .tab .item { padding: 12px; }
+    .tab .item table.form, .tab .item table.form > tbody, .tab .item table.form > tbody > tr, .tab .item table.form > tr { display: block; }
+    .tab .item table.form > tbody > tr > td, .tab .item table.form > tr > td { display: block; width: auto; padding: 4px 0; }
+    .tab .item table.form > tr > td:first-child, .tab .item table.form > tbody > tr > td:first-child { width: auto; }
+    .tab .item input, .tab .item select { max-width: 100%; }
+
+    /* ledger and cost transactions: keep the inputs wide enough to be read */
+    .tab .item table.records:not(.links):not(.versions) { min-width: 720px; }
 }

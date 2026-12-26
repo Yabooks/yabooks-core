@@ -887,3 +887,12 @@ main.single-column
         font-size: 1.25em;
     }
 }
+
+/* phones: fields next to each other wrap once they do not fit anymore */
+@media (max-width: 480px)
+{
+    .modal .fields .row { flex-wrap: wrap; }
+    .modal .fields .row label { flex: 1 1 120px; min-width: 0; }
+    .modal .fields .row input, .modal .fields .row select { min-width: 0; }
+    main.sheet-page { padding: 12px 8px; }
+}

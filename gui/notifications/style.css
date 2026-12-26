@@ -134,3 +134,22 @@
 {
     opacity: 0.7;
 }
+
+/* phones: the time is shown below the title */
+@media (max-width: 600px)
+{
+    .notification
+    {
+        grid-template-columns: auto 1fr;
+        grid-template-rows: auto;
+        grid-template-areas:
+            "indicator title"
+            "indicator timestamp"
+            "indicator description"
+            "indicator link";
+        padding: 0.8rem;
+    }
+
+    .notification .timestamp { justify-self: start; }
+    .notification .description { overflow-wrap: anywhere; }
+}

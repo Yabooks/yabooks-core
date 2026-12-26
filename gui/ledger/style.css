@@ -141,14 +141,24 @@ td.taxNumberColumn {
     th, td {
         padding: 10px 8px;
     }
+
+    table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+    }
+
+    /* the actions stay reachable without scrolling to the very right */
+    td.actionsColumn {
+        position: sticky;
+        right: 0;
+        background: #ffffff;
+    }
 }
 
 @media screen and (max-width: 768px) {
     table {
         font-size: 12px;
-        display: block;
-        overflow-x: auto;
-        white-space: nowrap;
     }
 
     th, td {

@@ -513,3 +513,81 @@ nav.menubar .date-field :is(input, select):focus
         text-align: center;
     }
 }
+
+@media screen and (max-width: 768px)
+{
+    nav.menubar
+    {
+        gap: 4px;
+        padding: 6px 8px;
+    }
+
+    nav.menubar .menuitem .icon
+    {
+        font-size: 24px;
+    }
+
+    nav.menubar .period
+    {
+        order: 1; /* below the buttons */
+        gap: 6px;
+        padding: 6px 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    nav.menubar .period > .icon, nav.menubar .period .separator
+    {
+        display: none;
+    }
+
+    #app
+    {
+        padding: 0 8px 90px 8px;
+    }
+
+    nav.menubar
+    {
+        margin: 0 -8px;
+        width: calc(100% + 16px);
+    }
+
+    .container
+    {
+        padding: 1rem 8px;
+        overflow-x: auto;
+    }
+
+    .container table
+    {
+        font-size: 13px;
+    }
+
+    .container table td, .container table td:first-child, .container table td:last-child
+    {
+        width: auto;
+    }
+
+    .container table td:first-child
+    {
+        width: 100%;
+    }
+
+    .container h1
+    {
+        font-size: 1.4em;
+    }
+}
+
+@media screen
+{
+    .container, .unposted-warning, .warnings
+    {
+        box-sizing: border-box;
+    }
+
+    .container
+    {
+        width: 948px;
+    }
+}

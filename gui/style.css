@@ -136,3 +136,62 @@ iframe
     position: absolute;
     background: transparent;
 }
+
+/* notifications are only shown as an icon where the menu bar would get too wide */
+nav .icon
+{
+    display: none;
+}
+
+/* on tablets and phones, logo and profile picture fit into the menu bar, so that they do not cover buttons of the page */
+@media (max-width: 1100px)
+{
+    #picture, #logo
+    {
+        top: 4px;
+        width: 32px;
+        height: 32px;
+    }
+
+    #logo
+    {
+        right: 44px;
+    }
+
+    #shadow #modal
+    {
+        left: 0;
+        width: 100%;
+        height: calc(100% - 50px);
+    }
+
+    #shadow #close
+    {
+        top: 0;
+        width: 50px;
+        height: 50px;
+    }
+}
+
+@media (max-width: 600px)
+{
+    nav
+    {
+        white-space: nowrap;
+    }
+
+    nav a
+    {
+        margin-left: 16px;
+    }
+
+    nav .icon
+    {
+        display: inline;
+    }
+
+    nav .icon + .text
+    {
+        display: none;
+    }
+}

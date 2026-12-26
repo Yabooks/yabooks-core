@@ -37,7 +37,7 @@ main, .layout
 .layout
 {
     display: grid;
-    grid-template-columns: 220px 1fr;
+    grid-template-columns: 220px minmax(0, 1fr);
 }
 
 /* side menu */
@@ -325,3 +325,39 @@ table.matrix tr.group td { font-size: 11px; text-transform: uppercase; letter-sp
 .level-info { color: var(--success-color); }
 .level-warn { color: var(--warning-color); font-weight: 600; }
 .level-error { color: var(--danger-color); font-weight: 600; }
+
+/* tablets and phones */
+
+@media (max-width: 1100px)
+{
+    .pane { padding: 16px; }
+    .pane > div > .toolbar:first-child { padding-right: 0; }
+    .drawer .header { padding-right: 0; }
+
+    /* wide tables scroll on their own instead of being cut off */
+    table.list { display: block; overflow-x: auto; }
+
+    .roles { grid-template-columns: minmax(0, 1fr); }
+    .roles .role-list { border-right: none; padding-right: 0; }
+}
+
+@media (max-width: 768px)
+{
+    /* the side menu becomes a scrollable bar above the content */
+    .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    nav.menu { flex-direction: row; overflow-x: auto; padding: 6px; border-right: none; border-bottom: 1px solid var(--border-color); }
+    nav.menu .group { display: none; }
+    nav.menu .item { flex-shrink: 0; }
+    nav.menu .item.selected { box-shadow: inset 0 -3px 0 var(--primary-color); }
+
+    .form { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .form > :nth-child(even) { margin-bottom: 10px; overflow-wrap: anywhere; }
+}
+
+/* the drawer covers the whole width, so its handle has to be within it */
+@media (max-width: 480px)
+{
+    .drawer { width: 100%; }
+    .drawer .content { padding-top: 56px; }
+    .drawer .close { top: 6px; left: 0; width: 44px; border-right: 1px solid var(--border-color); border-left: none; border-radius: 0 var(--radius) var(--radius) 0; }
+}
