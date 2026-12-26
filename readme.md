@@ -151,6 +151,14 @@ The app will be reachable at `http://localhost:3000`, with Swagger docs at `http
 
 ---
 
+## Running the tests
+
+```bash
+npm test
+```
+
+The tests start an in-memory MongoDB (downloaded on the first run) and the server itself (`node index.js`), and test the general ledger, tax, cost accounting and consolidation endpoints through the API; no `.env` or MongoDB instance is needed. Set `YABOOKS_TEST_VERBOSE=1` to see the server output.
+
 ## Desktop mode
 
 YaBooks Core can also run with certain limitations as an Electron desktop app instead of a server:
@@ -168,14 +176,6 @@ request. See the help page at `/manuals/consolidation.en` (German: `/manuals/con
 
 Some changes, e.g. unlocking a consolidated subsidiary, are answered with status 409 and a list of `warnings`. After asking
 the user, repeat the request with the query parameter `force=true`.
-
-## Tests
-
-```bash
-npm test
-```
-
-The tests start the server and an in-memory MongoDB on their own; the MongoDB binary is downloaded on the first run.
 
 ## Help pages
 

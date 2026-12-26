@@ -1,6 +1,6 @@
 // API tests of locks per ledger, consolidations and consolidated balances; they run against the real server and an in-memory
-// MongoDB, both started here (npm test)
-const { describe, test, before, after } = require("node:test"), assert = require("node:assert/strict");
+// MongoDB of their own, both started here, as they need a user whose permissions are assigned while testing
+const assert = require("node:assert/strict");
 const { MongoMemoryServer } = require("mongodb-memory-server"), { fork } = require("node:child_process");
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { locksOf, lockedUntilOf, assertChangeAllowed, PeriodLockError } = require("../services/period-lock.js");
@@ -9,7 +9,7 @@ const PASSWORD = "yabooks-test", LEDGER = "Group";
 let mongo, server, baseUrl, dataDir, output = "";
 const tokens = {};
 
-before(async () =>
+beforeAll(async () =>
 {
     mongo = await MongoMemoryServer.create({ binary: { version: "7.0.14" } });
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "yabooks-test-"));
@@ -32,7 +32,7 @@ before(async () =>
         tokens[user] = (await ok("POST", "/api/v1/session", { email: `${user}@yabooks.test`, password: PASSWORD }, null)).user_token;
 });
 
-after(async () =>
+afterAll(async () =>
 {
     server?.kill();
     await mongo?.stop();
@@ -44,7 +44,14 @@ const api = async (method, url, body, as = "admin") =>
 {
     const res = await fetch(baseUrl + url, { method, body: body === undefined ? undefined : JSON.stringify(body),
         headers: { "content-type": "application/json", ...(as ? { authorization: `Bearer ${tokens[as]}` } : {}) } });
-    return { status: res.status, body: await res.json().catch(() => null) };
+    const text = await res.text();
+
+    // not res.json(), whose objects have other prototypes than those of the jest sandbox, which strict deepEqual() refuses
+    let json = null;
+    try { json = JSON.parse(text); }
+    catch(x) { /* not JSON */ }
+
+    return { status: res.status, body: json };
 };
 
 const ok = async (method, url, body, as) =>
