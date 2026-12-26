@@ -8,7 +8,7 @@ const perEuro = { USD: 1.1, GBP: 0.85 }, date = "2024-05-02";
 
 beforeEach(() =>
 {
-    jest.spyOn(FxRate, "findOne").mockResolvedValue(null);
+    jest.spyOn(FxRate, "findOne").mockReturnValue({ lean: async () => null });
     jest.spyOn(FxRate.prototype, "save").mockResolvedValue();
     fetch.mockImplementation(async (url) =>
     {
@@ -26,4 +26,13 @@ test.each([
 ])("one %s in %s", async (base, target, expected) =>
 {
     expect(await getConversionRate(base, target, date)).toBeCloseTo(expected, 10);
+});
+
+test("stored rates are not requested again", async () =>
+{
+    fetch.mockClear();
+    FxRate.findOne.mockImplementation(({ currency }) => ({ lean: async () => ({ rate: { toString: () => String(perEuro[currency]) } }) }));
+
+    expect(await getConversionRate("USD", "GBP", date)).toBeCloseTo(0.85 / 1.1, 10);
+    expect(fetch).not.toHaveBeenCalled();
 });

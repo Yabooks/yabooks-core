@@ -20,6 +20,10 @@ const Notification = mongoose.model("Notification", (function()
         owned_by: { type: mongoose.Schema.Types.ObjectId, ref: "App" }
     });
 
+    schema.index({ user: 1, _id: -1 }); // notifications of a user, newest first
+    schema.index({ app: 1, _id: -1 }, { partialFilterExpression: { app: { $exists: true } } });
+    schema.index({ owned_by: 1, _id: -1 }, { partialFilterExpression: { owned_by: { $exists: true } } });
+
     registerAuditLog(schema, "Notification");
     return schema;
 })());

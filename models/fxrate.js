@@ -12,8 +12,7 @@ const FxRate = mongoose.model("FxRate", (function()
     });
 
     let schema = new mongoose.Schema(schemaDefinition, { id: false });
-    schema.index("currency");
-    schema.index("date");
+    schema.index({ currency: 1, date: 1 });
     registerAuditLog(schema, "FxRate");
     return schema;
 })());
@@ -50,10 +49,11 @@ async function getEuroConversionRate(currency, date)
         date = new Date(date).toISOString().substring(0, 10);
 
         // check if conversion rate is already stored in the database
-        const cached_value = await FxRate.findOne({ $expr: { $eq: [ date, { $dateToString: { date: "$dateField", format: "%Y-%m-%d" } } ] } });
-        rate = cached_value?.rate;
+        const cached_value = await FxRate.findOne({ currency, date: new Date(date) }).lean();
+        if(cached_value)
+            rate = cached_value.rate ? parseFloat(cached_value.rate.toString()) : null; // decimals cannot be calculated with
 
-        if(!rate && rate !== null)
+        if(rate === undefined)
         {
             // https://data.ecb.europa.eu/help/api/data
             const response = await fetch(`https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A` +
@@ -68,9 +68,9 @@ async function getEuroConversionRate(currency, date)
                 rate = data[Object.keys(data)[0]][0];
             }
 
-            // cache value in database
-            let store = new FxRate({ currency, date, rate });
-            await store.save();
+            // cache value in database; that there is none is only final after some days, as rates are published with a delay
+            if(rate !== null || Date.now() - new Date(date) > 7 * 24 * 60 * 60 * 1000)
+                await new FxRate({ currency, date, rate }).save();
         }
 
         if(rate === null) // if no exchange rate is available for the requested date, use the value of the day before
