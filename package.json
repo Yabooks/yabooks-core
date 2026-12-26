@@ -13,8 +13,8 @@
     "test": "jest",
     "lint": "eslint --quiet --ignore-pattern 'dist/' .",
     "desktop": "electron desktop.js",
-    "package-mac": "electron-packager . YaBooks --platform=darwin --arch=arm64,x64 --out=dist --overwrite --icon=assets/icon.icns --overwrite",
-    "package-win": "electron-packager . YaBooks --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --overwrite"
+    "package-mac": "electron-packager . YaBooks --platform=darwin --arch=arm64,x64 --out=dist --no-asar --overwrite --icon=assets/icon.icns --overwrite",
+    "package-win": "electron-packager . YaBooks --platform=win32 --arch=x64 --out=dist --no-asar --overwrite --icon=assets/icon.ico --overwrite"
   },
   "keywords": [],
   "license": "EUPL-1.2",
@@ -61,7 +61,8 @@
     "vue": "^3.5.13",
     "wstcp": "^1.0.6",
     "yabooks-app": "github:Yabooks/yabooks-app",
-    "yazl": "^3.3.1"
+    "yazl": "^3.3.1",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",
