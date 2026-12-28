@@ -139,8 +139,8 @@ Verknüpfungen werden sofort gespeichert. Mit ✕ entfernst du eine Verknüpfung
 
 ![Reiter Versionen](screenshots/de/document-versions.jpg)
 
-Wird die Datei eines Belegs ersetzt, wird die bisherige Datei als Version archiviert. Die Liste zeigt, wann und von wem (Benutzer oder App) jede Version ersetzt wurde, ihren Dateityp und ihre Größe.
-Versionen können heruntergeladen oder gelöscht werden; dies wirkt sofort.
+Wird die Datei eines Belegs ersetzt, wird die bisherige Datei als Version archiviert. Bei gebuchten Belegen geschieht das auch, bevor darauf gezeichnet wird. Die Liste zeigt, wann und von wem (Benutzer oder App) jede Version ersetzt wurde, ihren Dateityp und ihre Größe.
+Versionen können heruntergeladen oder gelöscht werden; dies wirkt sofort. Versionen eines gebuchten Belegs können nicht gelöscht werden.
 
 ## Kommentare
 

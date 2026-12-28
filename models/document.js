@@ -402,7 +402,9 @@ const DocumentVersion = mongoose.model("DocumentVersion", (function()
         document: { type: mongoose.Schema.Types.ObjectId, ref: "Document", required: true },
         invalidated_by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, // may be null if document was updated by an app
         mime_type: String, // mime type of the document at the time of archiving
-        bytes: Buffer
+        size: Number,
+        by_annotation: Boolean, // whether the version was replaced by drawing on it
+        bytes: Buffer // only of versions archived before they were stored as files, as records are limited to 16 MB
     });
 
     const schema = new mongoose.Schema(schemaDefinition, { id: false, timestamps: { updatedAt: "last_updated_at" }, autoIndex: false });
@@ -448,22 +450,67 @@ Document.readCurrentVersion = async function(id)
     return await fs.readFile(Document.getStorageLocation(id));
 };
 
-Document.archiveCurrentVersion = async function(id, invalidated_by = require("../services/audit-context.js").getActor().user_id)
+Document.archiveCurrentVersion = async function(id, { by_annotation } = {}, invalidated_by = require("../services/audit-context.js").getActor().user_id)
 {
+    const mime_type = (await Document.findOne({ _id: id }, "mime_type").lean())?.mime_type;
+    const version = new DocumentVersion({ document: id, mime_type, invalidated_by, by_annotation });
+    const file = DocumentVersion.getStorageLocation(version._id);
+
+    try { await fs.copyFile(Document.getStorageLocation(id), file); }
+    catch(x)
+    {
+        if(x?.code === "ENOENT")
+            return null; // no current version exists
+        throw x;
+    }
+
     try
     {
-        const bytes = await Document.readCurrentVersion(id);
-        const mime_type = (await Document.findOne({ _id: id }, "mime_type").lean())?.mime_type;
-        let version = new DocumentVersion({ document: id, mime_type, bytes, invalidated_by });
+        version.size = (await fs.stat(file)).size;
         await version.save();
         return version._id;
     }
     catch(x)
     {
-        if(x.message.includes("no such file"))
-            return null; // no current version exists
-        else throw x;
+        await fs.unlink(file).catch(() => {});
+        throw x;
     }
+};
+
+// drawings are saved stroke by stroke; the version from before a user started drawing suffices, unless there was a break or
+// the file was replaced or drawn on by someone else in between
+const DRAWING_BREAK = 10 * 60 * 1000;
+
+Document.archiveBeforeAnnotation = async function(id)
+{
+    const user = require("../services/audit-context.js").getActor().user_id;
+    const last = await DocumentVersion.findOne({ document: id }, "by_annotation invalidated_by createdAt").sort({ _id: -1 }).lean();
+    const continues = user && last?.by_annotation && String(last.invalidated_by) === String(user) && Date.now() - last.createdAt < DRAWING_BREAK;
+    return continues ? last._id : await Document.archiveCurrentVersion(id, { by_annotation: true });
+};
+
+DocumentVersion.getStorageLocation = (id) => path.join(process.env.persistent_data_dir || "./data", `document_version_${id}`);
+
+/** binary content of an archived version */
+DocumentVersion.read = async function(version)
+{
+    return version.bytes ? Buffer.from(version.bytes.buffer ?? version.bytes) : await fs.readFile(DocumentVersion.getStorageLocation(version._id));
+};
+
+/** deletes the versions matching the filter along with their files; returns how many there were */
+DocumentVersion.deleteCompletely = async function(filter)
+{
+    const versions = await DocumentVersion.find(filter, "_id").lean();
+    for(let { _id } of versions)
+    {
+        await DocumentVersion.deleteOne({ _id });
+        await fs.unlink(DocumentVersion.getStorageLocation(_id)).catch(x =>
+        {
+            if(x?.code !== "ENOENT") // versions in the database have no file
+                require("../services/logger.js").Logger.log("error", `could not delete file of document version ${_id}`, x?.message || x);
+        });
+    }
+    return versions.length;
 };
 
 Document.overwriteCurrentVersion = async function(id, data)
