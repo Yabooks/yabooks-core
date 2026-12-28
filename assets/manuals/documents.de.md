@@ -40,7 +40,8 @@ Beim Hinunterscrollen werden automatisch weitere Belege geladen.
 * ziehe Dateien von deinem Computer auf die **+**-Schaltfläche.
 
 Jede Datei wird zu einem neuen Belegentwurf. PDFs und Bilder erhalten eine Vorschau.
-Öffne den Beleg danach, um Details und Buchungen zu ergänzen, oder erfasse ihn mit der [Schnellbuchungsfunktion](quick-recorder.de), indem du die Datei auf deren Eingabefeld ziehst.
+Nach dem Hochladen erscheint kurz eine Meldung; **klicke darauf, um den Beleg im [Beleg-Editor](document-editor.de) zu öffnen**, oder auf ✕, um sie auszublenden.
+Ergänze dort Details und Buchungen, oder erfasse ihn mit der [Schnellbuchungsfunktion](quick-recorder.de), indem du die Datei auf deren Eingabefeld ziehst.
 
 > 💡 **Tipp:** Apps, z. B. für Scanner oder E-Mail-Import, können Belege automatisch hinzufügen.
 

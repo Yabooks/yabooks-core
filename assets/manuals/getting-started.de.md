@@ -24,8 +24,8 @@ Die Leiste am oberen Fensterrand ist immer sichtbar:
 | **Start** | Zurück zum Startbildschirm mit allen Funktionen. |
 | **Hilfe** | Öffnet diese Hilfe. |
 | **Ausloggen** | Meldet dich auf diesem Gerät ab. Um dich auf allen anderen Geräten abzumelden, verwende dein [Profil](#dein-profil). |
-| **Benachrichtigungen** | Öffnet deine Benachrichtigungen. Die orange Zahl zeigt die ungelesenen an. |
-| **Unternehmenslogo** (rechts oben) | Das ausgewählte Unternehmen. Fahre mit der Maus darüber, um den Namen zu sehen; ein Klick öffnet **Personen**. |
+| **Benachrichtigungen** | Öffnet deine Benachrichtigungen. Die orange Zahl zeigt die ungelesenen an. Auf Telefonen erscheint stattdessen 🔔. |
+| **Unternehmenslogo** (rechts oben) | Das ausgewählte Unternehmen. Fahre mit der Maus darüber, um den Namen zu sehen; ein Klick öffnet seine [Einstellungen](people.de#unternehmen). |
 | **Profilbild** (rechts oben) | Öffnet [dein Profil](#dein-profil). |
 
 Wenn sich das ausgewählte Unternehmen ändert, pulsiert sein Logo kurz und ein Ton erklingt – so arbeitest du nicht versehentlich am falschen Unternehmen.
@@ -68,7 +68,7 @@ Neue Benachrichtigungen erscheinen auch als Systembenachrichtigung deines Betrie
 
 * Klicke auf den Punkt links, um eine Benachrichtigung als gelesen oder ungelesen zu markieren.
 * **öffnen** führt zur zugehörigen Seite, z. B. einem Beleg.
-* 🗑️ löscht eine Benachrichtigung. Aufgaben (🤹) können nicht gelöscht werden; sie werden von der App abgeschlossen, die sie erstellt hat.
+* 🗑️ löscht eine Benachrichtigung. Aufgaben (🤹) können nicht gelöscht werden; sie verschwinden, sobald sie erledigt sind. Administratorinnen und Administratoren erhalten z. B. eine Aufgabe, wenn eine App ihren [Startbefehl ändern](apps.de#startbefehle-freigeben) möchte.
 * <kbd>Esc</kbd> oder ✖ schließt die Benachrichtigungszentrale.
 
 ## Dein Profil

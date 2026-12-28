@@ -1,12 +1,14 @@
 #login_form
 {
     width: 400px;
+    max-width: calc(100% - 20px);
     height: 100px;
     position: fixed;
     background: white;
     border-radius: 20px;
     top: calc(50% - 50px);
-    left: calc(50% - 200px);
+    left: 50%;
+    transform: translateX(-50%);
     padding: 10px 0 10px 0;
 }
 
@@ -19,7 +21,7 @@
 #login_form #header, #login_form input, #login_form button
 {
     border: 0;
-    width: 360px;
+    width: calc(100% - 40px);
     height: 30px;
     padding: 0 0 0 0;
     margin: 10px 20px 10px 20px;

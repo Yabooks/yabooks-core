@@ -17,8 +17,14 @@ const Notification = mongoose.model("Notification", (function()
         business: { type: mongoose.Schema.Types.ObjectId, ref: "Business", required: false },
         type: { type: String, enum: [ "app_notification", "user_notification", "user_task" ], default: "user_notification" },
         task_status: { type: String, default: "new" },
-        owned_by: { type: mongoose.Schema.Types.ObjectId, ref: "App" }
+        owned_by: { type: mongoose.Schema.Types.ObjectId, ref: "App" },
+        executable_request: mongoose.Schema.Types.ObjectId // task to approve this requested executable of an app, only set by the core
     });
+
+    schema.index({ user: 1, _id: -1 }); // notifications of a user, newest first
+    schema.index({ app: 1, _id: -1 }, { partialFilterExpression: { app: { $exists: true } } });
+    schema.index({ owned_by: 1, _id: -1 }, { partialFilterExpression: { owned_by: { $exists: true } } });
+    schema.index({ executable_request: 1 }, { sparse: true });
 
     registerAuditLog(schema, "Notification");
     return schema;

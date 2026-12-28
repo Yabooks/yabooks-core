@@ -1,6 +1,7 @@
 <!DOCTYPE HTML>
 <html>
     <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="stylesheet" type="text/css" href="/balances/style.css" />
         <link rel="stylesheet" type="text/css" href="style.css" />
         <script type="text/javascript" src="/js/axios/axios.min.js"></script>
@@ -50,6 +51,10 @@
 
             <div class="container group">
                 <h1>{{ $filters.translate("consolidation.subsidiaries") }}</h1>
+                <p class="ledger" v-if="consolidations.length">
+                    &#x1F4D2; {{ $filters.translate("consolidation.ledger") }}: <b>{{ ledger }}</b>
+                    <span class="hint">{{ $filters.translate("consolidation.ledger-hint") }}</span>
+                </p>
                 <p class="hint" v-if="!consolidations.length">{{ $filters.translate("consolidation.none") }}</p>
                 <table v-else>
                     <tr>
@@ -65,17 +70,17 @@
                         <td>{{ $filters.translate("consolidation.method." + entry.method) }}</td>
                         <td class="amount">{{ $filters.number(entry.share) }} %</td>
                         <td>{{ $filters.formatDate(entry.valid_from + "T00:00") }}</td>
-                        <td>{{ entry.valid_to ? $filters.formatDate(entry.valid_to + "T00:00") : "" }}</td>
+                        <td>{{ entry.valid_to ? $filters.formatDate(entry.valid_to + "T00:00") : "---" }}</td>
                         <td class="actions">
                             <button @click="edit(entry)" :title="$filters.translate('consolidation.edit')">&#x270F;&#xFE0F;</button>
-                            <button @click="remove(entry)" :title="$filters.translate('consolidation.delete')">&#x1F5D1;&#xFE0F;</button>
+                            <button class="delete" @click="remove(entry)" :title="$filters.translate('consolidation.delete')">&#x1F5D1;&#xFE0F;</button>
                         </td>
                     </tr>
                 </table>
                 <div class="group-actions">
-                    <button @click="edit(null)" :disabled="!business">+ {{ $filters.translate("consolidation.add") }}</button>
+                    <button class="primary" @click="edit(null)" :disabled="!business">+ {{ $filters.translate("consolidation.add") }}</button>
                     <form v-if="consolidations.length" @submit.prevent="setLock(lockDate)">
-                        <label>
+                        <label :title="$filters.translate('consolidation.lock-hint')">
                             &#x1F512; {{ $filters.translate("consolidation.locked-until") }}
                             <input type="date" v-model="lockDate" required />
                         </label>
@@ -83,7 +88,6 @@
                         <button type="button" v-if="lockedUntil" @click="setLock(null)">{{ $filters.translate("consolidation.unlock") }}</button>
                     </form>
                 </div>
-                <p class="hint" v-if="consolidations.length">{{ $filters.translate("consolidation.lock-hint") }}</p>
                 <p class="success" v-if="message">{{ message }}</p>
             </div>
 
@@ -91,27 +95,31 @@
                 <p v-for="warning in warnings">&#x26A0;&#xFE0F; {{ describe(warning) }}</p>
             </div>
 
-            <div v-if="consolidations.length && balances.length" class="container consolidated" :class="{ loading }">
-                <table>
-                    <template v-for="type in accountTypes" :key="type">
-                        <tr class="type">
-                            <th>{{ $filters.translate("accounts.types." + type) }}</th>
-                            <th v-for="member in members" class="amount">{{ member.name }}</th>
+            <template v-if="consolidations.length && balances.length">
+                <div v-for="type in accountTypes" :key="type" class="container accounts consolidated" :class="{ loading }">
+                    <h1>{{ $filters.translate("accounts.types." + type) }}</h1>
+                    <table>
+                        <tr>
+                            <th></th>
                             <th class="amount">{{ $filters.translate("consolidation.total") }}</th>
                             <th class="amount">{{ $filters.translate("consolidation.adjustments") }}</th>
                             <th class="amount">{{ $filters.translate("consolidation.group") }}</th>
+                            <th class="actions">
+                                <span class="info" :title="$filters.translate('consolidation.sign-hint')">&#x2139;&#xFE0F;</span>
+                            </th>
                         </tr>
                         <tr v-for="row in rowsOf(type)" :class="{ sum: row.sum }" :key="row.label">
-                            <td :title="row.accounts">{{ row.label }}</td>
-                            <td v-for="member in members" class="amount">{{ format(row.members[member.business]) }}</td>
+                            <td>{{ row.label }}</td>
                             <td class="amount">{{ format(row.total) }}</td>
                             <td class="amount">{{ format(row.adjustments) }}</td>
-                            <td class="amount group-amount">{{ format(row.balance) }}</td>
+                            <td class="amount">{{ format(row.balance) }}</td>
+                            <td class="actions">
+                                <button v-if="row.display_number" @click="showLedgerRecords(row)" :title="$filters.translate('balances.show-records')">&#x1F4CB;</button>
+                            </td>
                         </tr>
-                    </template>
-                </table>
-                <p class="hint">{{ $filters.translate("consolidation.sign-hint") }}</p>
-            </div>
+                    </table>
+                </div>
+            </template>
             <p class="hint" v-else-if="consolidations.length && !loading && !error">{{ $filters.translate("balances.none") }}</p>
 
             <div v-if="dialog" class="modalShadow" @click.self="dialog = null">
@@ -120,9 +128,17 @@
                     <template v-if="!dialog._id">
                         <label>
                             {{ $filters.translate("consolidation.ledger") }}
-                            <input type="text" v-model="dialog.alternate_ledger" list="ledgers" required />
-                            <datalist id="ledgers"><option v-for="name in ledgers" :value="name" /></datalist>
+                            <select v-model="dialog.alternate_ledger" required>
+                                <option :value="null" disabled>{{ $filters.translate("consolidation.choose-ledger") }}</option>
+                                <option v-for="name in selectableLedgers" :value="name">{{ name }}</option>
+                                <option value="">{{ $filters.translate("consolidation.new-ledger") }}</option>
+                            </select>
                         </label>
+                        <label v-if="dialog.alternate_ledger === ''">
+                            {{ $filters.translate("consolidation.new-ledger-name") }}
+                            <input type="text" v-model="dialog.new_ledger" required />
+                        </label>
+                        <p class="hint">{{ $filters.translate("consolidation.ledger-hint") }}</p>
                         <label>
                             {{ $filters.translate("consolidation.owner") }}
                             <identity-picker v-model="dialog.owner" :placeholder="$filters.translate('consolidation.search-owner')"
@@ -135,7 +151,11 @@
                             </select>
                         </label>
                     </template>
-                    <p v-else class="modalRecord">{{ dialog.name }}</p>
+                    <template v-else>
+                        <p class="modalRecord">{{ dialog.name }}</p>
+                        <p class="modalRecord">{{ $filters.translate("consolidation.ledger") }}: <b>{{ ledger }}</b></p>
+                        <p class="modalHint">{{ $filters.translate("consolidation.ledger-fixed") }}</p>
+                    </template>
                     <label>
                         {{ $filters.translate("consolidation.method") }}
                         <select v-model="dialog.method">

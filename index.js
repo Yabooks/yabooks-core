@@ -251,7 +251,7 @@ app.use(async (err, req, res, _) =>
     if(statusCode === 500)
         require("./services/logger.js").Logger.log("error", req.url, err?.message || err);
 
-    res.status(statusCode).json({ error: err?.message ?? err ?? "unknown error" });
+    res.status(statusCode).json({ error: err?.message ?? err ?? "unknown error", ...err?.info });
 });
 
 // start up all locally installed apps with a start command set

@@ -253,6 +253,10 @@ module.exports = function(api)
             if(!session)
                 return res.status(401).send({ error: "unauthenticated" });
 
+            // a device signed in this way is not bound to an app anymore, so apps (and AI agents) must not get hold of such a session
+            if(req.auth.app_id || req.auth.agent)
+                return res.status(403).send({ error: "permission denied", details: "apps and agents cannot sign other devices in" });
+
             const path = String(req.body?.path ?? "/home/");
             if(!/^\/(?![\/\\])/.test(path))
                 return res.status(400).send({ error: "bad request", details: "path must be a page of this site" });

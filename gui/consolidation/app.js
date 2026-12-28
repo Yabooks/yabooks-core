@@ -3,7 +3,21 @@
 const val = (amount) => parseFloat(amount?.$numberDecimal ?? amount ?? 0);
 const isValidIsoDate = (str) => /^\d{4}-\d{2}-\d{2}$/.test(str ?? "") && !isNaN(new Date(str));
 const isoDate = (year, month, day) => new Date(Date.UTC(year, month - 1, day)).toISOString().substring(0, 10);
-const messageOf = (x) => [ x?.response?.data?.error || x?.message || String(x), x?.response?.data?.details ].filter(Boolean).join(": ");
+
+// describes an error in the user's language, or by the (English) message of the API if its code is unknown
+const messageOf = (x) =>
+{
+    const data = x?.response?.data;
+    const message = [ data?.error || x?.message || String(x), data?.details ].filter(Boolean).join(": ");
+    const code = data?.code ?? (data?.error === "permission denied" ? "permission-denied" : null);
+    if(!code)
+        return message;
+
+    const values = { ...data, ledger: data.alternate_ledger, currencies: data.currencies?.join(", ") };
+    for(let field of [ "locked_until", "valid_from", "valid_to" ])
+        values[field] = data[field] && filters.formatDate(data[field] + "T00:00");
+    return filters.translate(`consolidation.errors.${code}`, null, message).replace(/\{(\w+)\}/g, (placeholder, key) => values[key] ?? placeholder);
+};
 
 let app = Vue.createApp(
 {
@@ -18,7 +32,6 @@ let app = Vue.createApp(
             ledger: null, // selected consolidation ledger
             allConsolidations: [], // of all consolidation ledgers
             balances: [],
-            members: [], // businesses included in the balances, the parent first
             warnings: [],
             currency: "EUR",
             lockDate: null,
@@ -41,6 +54,12 @@ let app = Vue.createApp(
         ledgers()
         {
             return this.consolidatedLedgers.length ? this.consolidatedLedgers : this.business?.alternate_ledgers ?? [];
+        },
+
+        // ledgers offered for recording consolidation entries, the ones already used for it first
+        selectableLedgers()
+        {
+            return [ ...new Set([ ...this.consolidatedLedgers, ...this.business?.alternate_ledgers ?? [] ]) ];
         },
 
         consolidations()
@@ -139,7 +158,6 @@ let app = Vue.createApp(
                     return;
 
                 this.balances = data.data;
-                this.members = data.businesses.filter(member => member.included);
                 this.warnings = data.warnings;
                 this.currency = data.currency;
                 this.error = null;
@@ -159,19 +177,14 @@ let app = Vue.createApp(
             }
         },
 
-        // sums up figures of rows per business, in total, of the consolidation ledger and consolidated; fields are the suffixes
-        // of the figures to add: "" for the period, "_before" for the time before
-        summarize(rows, suffixes)
+        // sums up the figures of rows; suffixes are those of the fields to add: "" for the period, "_before" for the time before
+        summarize(rows, suffixes = [ "" ])
         {
-            const result = { members: {}, total: 0, adjustments: 0, balance: 0 };
+            const result = { total: 0, adjustments: 0, balance: 0 };
             for(let row of rows)
-                for(let suffix of suffixes)
-                {
-                    for(let field of [ "total", "adjustments", "balance" ])
+                for(let field in result)
+                    for(let suffix of suffixes)
                         result[field] += val(row[field + suffix]);
-                    for(let share of row.businesses)
-                        result.members[share.business] = (result.members[share.business] ?? 0) + val(share["balance" + suffix]);
-                }
             return result;
         },
 
@@ -180,33 +193,33 @@ let app = Vue.createApp(
         {
             const isResult = (row) => [ "revenues", "expenses" ].includes(row.type);
             const suffixes = isResult({ type }) ? [ "" ] : [ "", "_before" ]; // balance sheet accounts are cumulative
-            const accounts = this.balances.filter(row => row.type === type), results = this.balances.filter(isResult);
+            const results = this.balances.filter(isResult);
 
-            const rows = accounts.map(row => ({
-                label: `${row.display_number} ${row.display_name}`,
-                accounts: row.businesses.map(share => `${this.members.find(member => member.business === share.business)?.name}: ` +
-                    share.accounts.map(account => `${account.display_number} ${account.display_name}`).join(", ")).join("\n"),
+            const rows = this.balances.filter(row => row.type === type).map(row => ({
+                label: `${row.display_number} ${row.display_name}`, display_number: row.display_number, type,
                 ...this.summarize([ row ], suffixes)
             }));
 
             if(type === "equity")
                 rows.push(
-                    { label: this.$filters.translate("consolidation.result-of-period"), ...this.summarize(results, [ "" ]) },
+                    { label: this.$filters.translate("consolidation.result-of-period"), ...this.summarize(results) },
                     { label: this.$filters.translate("consolidation.result-carried-forward"), ...this.summarize(results, [ "_before" ]) });
 
-            const sum = { members: {}, total: 0, adjustments: 0, balance: 0 };
-            for(let row of rows)
-            {
-                for(let field of [ "total", "adjustments", "balance" ])
-                    sum[field] += row[field];
-                for(let [ business, amount ] of Object.entries(row.members))
-                    sum.members[business] = (sum.members[business] ?? 0) + amount;
-            }
+            rows.push({ label: this.$filters.translate("consolidation.sum"), sum: true, ...this.summarize(rows) });
 
-            return [ ...rows, { label: this.$filters.translate("consolidation.sum"), sum: true, ...sum } ];
+            // amounts are positive for debit, so types usually having a credit balance are inverted
+            const sign = [ "assets", "expenses" ].includes(type) ? 1 : -1;
+            return rows.map(row => ({ ...row, total: sign * row.total, adjustments: sign * row.adjustments, balance: sign * row.balance }));
         },
 
-        // signed amount (positive is debit), empty if zero
+        // transactions of an account in all businesses of the group, for the same period as the balances
+        showLedgerRecords({ display_number, type })
+        {
+            self.location = `/ledger/?${new URLSearchParams({ consolidated: 1, business: this.business._id, ledger: this.ledger,
+                display_number, type, from: this.from, until: this.until })}`;
+        },
+
+        // amount with currency, empty if zero
         format(amount)
         {
             return Math.abs(amount ?? 0) < .005 ? "" : this.$filters.formatNumber(amount, this.currency);
@@ -217,7 +230,11 @@ let app = Vue.createApp(
             this.message = null;
             this.dialog = entry ?
                 { _id: entry._id, name: entry.subsidiary.name, method: entry.method, share: val(entry.share), valid_from: entry.valid_from, valid_to: entry.valid_to ?? null } :
-                { alternate_ledger: this.ledger ?? this.$filters.translate("consolidation.group"), owner: null, candidates: [], subsidiary: null, method: "full", share: 100, valid_from: this.from, valid_to: null };
+                {
+                    // the first ledger has to be chosen deliberately, as alternate ledgers may serve other purposes (e.g. taxes)
+                    alternate_ledger: this.consolidations.length ? this.ledger : this.selectableLedgers.length ? null : "",
+                    new_ledger: this.$filters.translate("consolidation.group"), owner: null, candidates: [], subsidiary: null, method: "full", share: 100, valid_from: this.from, valid_to: null
+                };
         },
 
         // offers the businesses of the chosen person or organization as subsidiary
@@ -230,7 +247,7 @@ let app = Vue.createApp(
 
         async save()
         {
-            const { _id, alternate_ledger, subsidiary, method, share, valid_from, valid_to } = this.dialog;
+            const { _id, alternate_ledger, new_ledger, subsidiary, method, share, valid_from, valid_to } = this.dialog;
             const fields = { method, share, valid_from, valid_to: valid_to || null };
             this.dialog.busy = true;
             this.dialog.error = null;
@@ -239,7 +256,7 @@ let app = Vue.createApp(
             {
                 if(_id)
                     await axios.patch(`/api/v1/consolidations/${_id}`, fields);
-                else this.ledger = (await axios.post(`/api/v1/businesses/${this.business._id}/consolidations`, { alternate_ledger, subsidiary, ...fields })).data.alternate_ledger;
+                else this.ledger = (await axios.post(`/api/v1/businesses/${this.business._id}/consolidations`, { alternate_ledger: alternate_ledger || new_ledger, subsidiary, ...fields })).data.alternate_ledger;
 
                 this.dialog = null;
                 await this.loadGroup();
@@ -259,6 +276,8 @@ let app = Vue.createApp(
             if(!confirm(this.$filters.translate("consolidation.delete-confirmation")))
                 return;
 
+            this.message = this.error = null;
+
             try
             {
                 await axios.delete(`/api/v1/consolidations/${entry._id}`);
@@ -270,13 +289,13 @@ let app = Vue.createApp(
                 }
                 await this.load();
             }
-            catch(x) { alert(messageOf(x)); }
+            catch(x) { this.error = messageOf(x); }
         },
 
         // locks the consolidation ledger, and thereby all subsidiaries, or unlocks it if no date is given
         async setLock(locked_until)
         {
-            this.message = null;
+            this.message = this.error = null;
 
             try
             {
@@ -291,7 +310,7 @@ let app = Vue.createApp(
                 const locked = res.data.locked.map(entry => `${entry.name} (${this.$filters.formatDate(entry.until + "T00:00")})`).join(", ");
                 this.message = locked ? this.$filters.translate("consolidation.locked").replace("{businesses}", locked) : this.$filters.translate("consolidation.lock-changed");
             }
-            catch(x) { alert(messageOf(x)); }
+            catch(x) { this.error = messageOf(x); }
         },
 
         // shows another group, or the balances of the parent business alone for the same period

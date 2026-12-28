@@ -106,11 +106,11 @@ const CostsTab = (
                     <th>{{ $filters.translate("documents.editor.cost-center") }}</th>
                 </tr>
                 <tr v-for="tx in ledgerRecords" :key="rowKey(tx)" :class="{ 'no-cost-center': !effectiveCostCenter(tx) }">
-                    <td class="date">{{ tx.posting_date ? $filters.formatDate(tx.posting_date + "T00:00") : "" }}</td>
-                    <td>{{ account(tx)?.description }}</td>
-                    <td>{{ tx.text }}</td>
-                    <td class="amount">{{ $filters.formatNumber(tx.amount, options.currency) }}</td>
-                    <td class="cost-center">
+                    <td class="date" :data-label="$filters.translate('documents.editor.booking-date')">{{ tx.posting_date ? $filters.formatDate(tx.posting_date + "T00:00") : "" }}</td>
+                    <td :data-label="$filters.translate('documents.editor.account')">{{ account(tx)?.description }}</td>
+                    <td :data-label="$filters.translate('documents.editor.text')">{{ tx.text }}</td>
+                    <td class="amount" :data-label="$filters.translate('documents.editor.amount')">{{ $filters.formatNumber(tx.amount, options.currency) }}</td>
+                    <td class="cost-center" :data-label="$filters.translate('documents.editor.cost-center')">
                         <searchable-dropdown v-model:selected="tx.override_default_cost_center" @emptied="tx.override_default_cost_center = null"
                             value="_id" label="description" :options="options.cost_centers" :placeholder="overridePlaceholder(tx)" />
                     </td>
@@ -134,27 +134,27 @@ const CostsTab = (
                     <th class="actions" />
                 </tr>
                 <tr v-for="tx in doc.cost_transactions ?? []" :key="rowKey(tx)" :class="{ budget: tx.is_budget }">
-                    <td class="date">
+                    <td class="date" :data-label="$filters.translate('documents.editor.booking-date')">
                         <input type="date" v-model="tx.posting_date" required />
                     </td>
-                    <td>
+                    <td :data-label="$filters.translate('documents.editor.cost-center')">
                         <searchable-dropdown v-model:selected="tx.cost_center" @emptied="tx.cost_center = null"
                             value="_id" label="description" :options="options.cost_centers" :autoSelectFirstMatch="true"
                             :placeholder="$filters.translate('documents.editor.search-cost-center')" />
                     </td>
-                    <td>
+                    <td :data-label="$filters.translate('documents.editor.text')">
                         <input type="text" v-model="tx.text" />
                     </td>
-                    <td class="quantity">
+                    <td class="quantity" :data-label="$filters.translate('documents.editor.quantity')">
                         <span class="with-unit">
                             <input type="text" inputmode="decimal" :value="quantityOf(tx)" @change="setQuantity(tx, $event.target.value)" />
                             <span class="unit">{{ costCenter(tx.cost_center)?.unit }}</span>
                         </span>
                     </td>
-                    <td class="amount">
+                    <td class="amount" :data-label="$filters.translate('documents.editor.value')">
                         <currency-input v-model="tx.value" :currency="options.currency" locale="de-AT"></currency-input>
                     </td>
-                    <td class="budget">
+                    <td class="budget" :data-label="$filters.translate('documents.editor.budget')">
                         <input type="checkbox" v-model="tx.is_budget" :title="$filters.translate('documents.editor.budget-hint')" />
                     </td>
                     <td class="actions">

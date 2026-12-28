@@ -1,22 +1,3 @@
-<div class="modal-backdrop" id="modalBackdrop">
-    <div class="modal">
-        <div class="modal-header">
-            ⚙️ <span class="tool-name" id="modalToolName"></span>
-            <button class="close-btn" id="modalClose">✕</button>
-        </div>
-        <div class="modal-body">
-            <div class="modal-section">
-                <h4>Parameters</h4>
-                <pre id="modalParams"></pre>
-            </div>
-            <div class="modal-section">
-                <h4>Result</h4>
-                <pre id="modalResult"></pre>
-            </div>
-        </div>
-    </div>
-</div>
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -57,13 +38,15 @@
         background: var(--panel);
     }
     header .logo {
-        width: 30px; height: 30px;
+        width: 30px; height: 30px; flex-shrink: 0;
         border-radius: 9px;
         background: linear-gradient(135deg, var(--accent), var(--warn));
         display: flex; align-items: center; justify-content: center;
         font-weight: 700; font-size: 15px; color: #fff;
     }
     header h1 { font-size: 16px; font-weight: 600; }
+    /* logo and profile picture of the main window overlap the top right corner, unless they fit into its menu bar */
+    @media (min-width: 1101px) { header { padding-right: 112px; } }
     header .sub { font-size: 12px; color: var(--muted); margin-left: auto; }
 
     #chat {
@@ -248,6 +231,26 @@
         margin: 0;
     }
 
+    .modal-section p { font-size: 13px; line-height: 1.5; color: var(--muted); margin-bottom: 8px; }
+    .modal-section .copy-row { display: flex; gap: 8px; }
+    .modal-section .copy-row input {
+        flex: 1; min-width: 0;
+        font-family: ui-monospace,monospace; font-size: 12px; color: var(--text);
+        background: var(--bg);
+        border: 1px solid var(--border); border-radius: 9px;
+        padding: 8px 10px;
+    }
+    .outline-btn {
+        background: var(--panel); color: var(--text);
+        border: 1px solid var(--border); border-radius: 9px;
+        padding: 6px 12px;
+        font: inherit; font-size: 13px;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .outline-btn:hover { border-color: var(--accent); }
+    [hidden] { display: none !important; }
+
     /* markdown */
     .bubble h1,.bubble h2,.bubble h3,.bubble h4 { font-weight: 600; margin: .75em 0 .25em; line-height: 1.3; }
     .bubble h1 { font-size: 1.2em; } .bubble h2 { font-size: 1.1em; } .bubble h3,.bubble h4 { font-size: 1em; }
@@ -299,7 +302,8 @@
 <header>
     <div class="logo">Y</div>
     <h1>YaCob</h1>
-    <div class="sub" id="status">memory only — refresh clears the chat</div>
+    <div class="sub" id="status" data-text="yacob.memory-hint"></div>
+    <button class="outline-btn" id="mcpOpen" data-title="yacob.mcp">🔌 MCP</button>
 </header>
 
 <div id="chat"><div class="inner" id="messages"></div></div>
@@ -308,22 +312,94 @@
     <div class="composer">
         <div class="pending-file" id="pendingFile">
             <span>📎</span><span id="pendingFileName"></span>
-            <button id="removeFile" title="Remove">✕</button>
+            <button id="removeFile" data-title="yacob.remove-file">✕</button>
         </div>
         <div class="row">
-            <button class="icon-btn" id="attach" title="Attach file">📎</button>
-            <textarea id="input" rows="1" placeholder="Ask YaCob…"></textarea>
-            <button id="send" title="Send">➤</button>
+            <button class="icon-btn" id="attach" data-title="yacob.attach-file">📎</button>
+            <textarea id="input" rows="1" data-placeholder="yacob.ask"></textarea>
+            <button id="send" data-title="yacob.send">➤</button>
         </div>
     </div>
     <div class="hint" id="hint"></div>
     <input type="file" id="file" hidden accept="image/*,.pdf,.txt,.md,.csv,.json">
 </footer>
 
+<div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+        <div class="modal-header">
+            ⚙️ <span class="tool-name" id="modalToolName"></span>
+            <button class="close-btn" id="modalClose" data-title="yacob.close">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="modal-section">
+                <h4 data-text="yacob.parameters">Parameters</h4>
+                <pre id="modalParams"></pre>
+            </div>
+            <div class="modal-section">
+                <h4 data-text="yacob.result">Result</h4>
+                <pre id="modalResult"></pre>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="mcpBackdrop">
+    <div class="modal">
+        <div class="modal-header">
+            🔌 <span data-text="yacob.mcp"></span>
+            <button class="close-btn" id="mcpClose" data-title="yacob.close">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="modal-section">
+                <h4 data-text="yacob.mcp.url"></h4>
+                <p data-text="yacob.mcp.hint"></p>
+                <div class="copy-row">
+                    <input id="mcpUrl" readonly>
+                    <button class="outline-btn" data-copy="mcpUrl" data-text="yacob.copy"></button>
+                </div>
+            </div>
+            <div class="modal-section">
+                <h4 data-text="yacob.mcp.token"></h4>
+                <p data-text="yacob.mcp.token-hint"></p>
+                <button class="btn ok" id="mcpCreateToken" data-text="yacob.mcp.create-token"></button>
+                <div id="mcpTokenArea" hidden>
+                    <div class="copy-row">
+                        <input id="mcpToken" readonly>
+                        <button class="outline-btn" data-copy="mcpToken" data-text="yacob.copy"></button>
+                    </div>
+                    <p id="mcpTokenHint" style="margin-top: 8px"></p>
+                </div>
+                <div class="error" id="mcpError" hidden></div>
+            </div>
+            <div class="modal-section" id="mcpConfigArea" hidden>
+                <h4 data-text="yacob.mcp.config"></h4>
+                <pre id="mcpConfig"></pre>
+                <button class="outline-btn" data-copy="mcpConfig" data-text="yacob.copy" style="margin-top: 8px"></button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="/js/marked/marked.umd.js"></script>
+<script src="/js/axios/axios.min.js"></script>
+<script src="/_generic/session.js"></script>
+<script src="/_generic/filters.js"></script>
 <script>
-(function()
+/* global filters, loadTranslations, loadSession */
+(async function()
 {
+    // texts in the user's language; elements name the code of theirs in an attribute
+    const t = (code) => filters.translate(`yacob.${code}`);
+    await loadSession().catch(() => {});
+    await loadTranslations({ "code*": "yacob." }).catch(console.error);
+
+    for(let element of document.querySelectorAll("[data-text]"))
+        element.textContent = filters.translate(element.dataset.text);
+    for(let element of document.querySelectorAll("[data-title]"))
+        element.title = filters.translate(element.dataset.title);
+    for(let element of document.querySelectorAll("[data-placeholder]"))
+        element.placeholder = filters.translate(element.dataset.placeholder);
+
     const API = "/api/v1/ask-yacob";
 
     // ---- in-memory state only (cleared on refresh, no storage APIs) ----
@@ -353,7 +429,8 @@
                 const label = this.parser.parseInline(tokens);
                 return isWebUrl(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${title ? ` title="${esc(title)}"` : ""}>${label}</a>` : label;
             },
-            image: ({ href, text }) => isWebUrl(href) ? `<img src="${esc(href)}" alt="${esc(text)}">` : esc(text)
+            // images are not loaded but linked: a manipulated document could make the model send data to a foreign server that way
+            image: ({ href, text }) => isWebUrl(href) ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text || href)}</a>` : esc(text)
         }
     });
 
@@ -370,7 +447,7 @@
 
         let resultText;
         try { resultText = JSON.stringify(JSON.parse(result), null, 2); }
-        catch { resultText = result ?? "(no result)"; }
+        catch { resultText = result ?? t("no-result"); }
         $("modalResult").textContent = resultText;
 
         modalBackdrop.classList.add("open");
@@ -380,7 +457,62 @@
 
     $("modalClose").onclick = closeModal;
     modalBackdrop.addEventListener("click", e => { if(e.target === modalBackdrop) closeModal(); });
-    document.addEventListener("keydown", e => { if(e.key === "Escape") closeModal(); });
+    document.addEventListener("keydown", e => { if(e.key === "Escape") { closeModal(); closeMcp(); } });
+
+    // ---------------- access for other agents (MCP) ----------------
+
+    const mcpBackdrop = $("mcpBackdrop"), mcpUrl = `${self.location.origin}/api/v1/mcp`;
+    $("mcpUrl").value = mcpUrl;
+    $("mcpOpen").onclick = () => mcpBackdrop.classList.add("open");
+
+    // the token is only shown once, so it is gone after closing
+    function closeMcp()
+    {
+        mcpBackdrop.classList.remove("open");
+        $("mcpToken").value = $("mcpConfig").textContent = "";
+        $("mcpTokenArea").hidden = $("mcpConfigArea").hidden = $("mcpError").hidden = true;
+        $("mcpCreateToken").hidden = false;
+    }
+
+    $("mcpClose").onclick = closeMcp;
+    mcpBackdrop.addEventListener("click", e => { if(e.target === mcpBackdrop) closeMcp(); });
+
+    $("mcpCreateToken").onclick = async () =>
+    {
+        $("mcpCreateToken").disabled = true;
+        $("mcpError").hidden = true;
+        try
+        {
+            const { token, expires_at } = (await axios.post("/api/v1/mcp/tokens")).data;
+            $("mcpToken").value = token;
+            $("mcpTokenHint").textContent = t("mcp.token-created").replace("{date}", filters.formatDate(expires_at));
+            $("mcpConfig").textContent = JSON.stringify({ mcpServers: { yabooks: { type: "http", url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
+            $("mcpTokenArea").hidden = $("mcpConfigArea").hidden = false;
+            $("mcpCreateToken").hidden = true;
+        }
+        catch(x)
+        {
+            const data = x?.response?.data;
+            $("mcpError").textContent = `${t("failed")}: ${[ data?.error || x?.message || x, data?.details ].filter(Boolean).join(": ")}`;
+            $("mcpError").hidden = false;
+        }
+        finally { $("mcpCreateToken").disabled = false; }
+    };
+
+    for(let button of document.querySelectorAll("[data-copy]"))
+        button.onclick = async () =>
+        {
+            const source = $(button.dataset.copy);
+            try { await navigator.clipboard.writeText(source.value ?? source.textContent); }
+            catch(x) // the clipboard api is only available via https or on localhost
+            {
+                if(source.select) source.select();
+                else self.getSelection().selectAllChildren(source);
+                if(!document.execCommand("copy")) return;
+            }
+            button.textContent = t("copied");
+            setTimeout(() => button.textContent = t("copy"), 1500);
+        };
 
     // ---------------- rendering ----------------
 
@@ -421,7 +553,7 @@
         const msgEl = el(`
             <div class="msg assistant">
                 ${chips}
-                <div class="bubble">${md(text || "(no text response)")}</div>
+                <div class="bubble">${md(text || t("no-text"))}</div>
             </div>`);
 
         msgEl.querySelectorAll(".chip").forEach(chip =>
@@ -465,7 +597,7 @@
         sendEl.disabled = b || !!pendingApprovals;
         inputEl.disabled = b || !!pendingApprovals;
         hintEl.textContent = pendingApprovals
-            ? "Waiting for your approval decision above — input is locked until all calls are decided."
+            ? t("waiting")
             : "";
     }
 
@@ -477,18 +609,18 @@
 
         const card = el(`
             <div class="approval">
-                <h3>⚠️ YaCob wants to perform ${approvals.length === 1 ? "a write operation" : approvals.length + " write operations"} — your approval is required</h3>
+                <h3>⚠️ ${esc(t(approvals.length === 1 ? "approval" : "approvals").replace("{count}", approvals.length))}</h3>
             </div>`);
 
         for(const a of pendingApprovals)
         {
             const toolEl = el(`
                 <div class="tool">
-                    <div class="name">${esc(a.toolName ?? "unknown tool")}</div>
+                    <div class="name">${esc(a.toolName ?? t("unknown-tool"))}</div>
                     <pre>${esc(JSON.stringify(a.input ?? {}, null, 2))}</pre>
                     <div class="actions">
-                        <button class="btn ok">Approve</button>
-                        <button class="btn no">Deny</button>
+                        <button class="btn ok">${esc(t("approve"))}</button>
+                        <button class="btn no">${esc(t("deny"))}</button>
                     </div>
                     <div class="decided"></div>
                 </div>`);
@@ -499,7 +631,7 @@
                 a.decision = approved;
                 okBtn.disabled = noBtn.disabled = true;
                 const d = toolEl.querySelector(".decided");
-                d.textContent = approved ? "✓ Approved" : "✕ Denied";
+                d.textContent = approved ? `✓ ${t("approved")}` : `✕ ${t("denied")}`;
                 d.style.color = approved ? "var(--ok)" : "var(--danger)";
                 maybeSubmitApprovals();
             };
@@ -553,11 +685,10 @@
             }
 
             const data = await response.json();
-            console.log("steps:", JSON.stringify(data.steps, null, 2));
             showTyping(false);
 
             if(!response.ok)
-                return addError(data.message ?? data.error?.message ?? `Request failed (HTTP ${response.status})`);
+                return addError(data.message ?? data.error?.message ?? `${t("failed")} (HTTP ${response.status})`);
 
             if(data.status === "approval_required")
             {

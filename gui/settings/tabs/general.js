@@ -33,7 +33,7 @@ const GeneralTab = (
             <div class="form mono" v-if="info">
                 <span>{{ $filters.translate("settings.general.version") }}</span><span>{{ info.version }} · Node {{ info.node }} · {{ info.platform }}</span>
                 <span>{{ $filters.translate("settings.general.instance") }}</span><span>{{ info.instance }} · {{ $filters.translate("settings.general.running-since") }} {{ new Date(info.started_at).toLocaleString() }}</span>
-                <span>{{ $filters.translate("settings.general.base-url") }}</span><span>{{ info.base_url || "–" }} (port {{ info.port }})</span>
+                <span>{{ $filters.translate("settings.general.base-url") }}</span><span>{{ info.base_url || "–" }} (Port {{ info.port }})</span>
                 <span>{{ $filters.translate("settings.general.database") }}</span><span>{{ info.database.host }}:{{ info.database.port }} ({{ info.database.user }})</span>
                 <span>{{ $filters.translate("settings.general.data-dir") }}</span><span>{{ info.data_dir }}</span>
                 <span>{{ $filters.translate("settings.general.ai-keys") }}</span><span>Claude: {{ keyState(info.ai_keys.claude) }} · OpenAI: {{ keyState(info.ai_keys.openai) }}</span>

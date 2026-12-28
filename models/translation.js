@@ -23,25 +23,26 @@ const FieldTranslation = mongoose.model("FieldTranslation", (function()
     return schema;
 })());
 
-// import known translations
-for(let knownTranslation of require("../assets/translations.json"))
-    new FieldTranslation(knownTranslation).save().catch(x =>
-    {
-        if(!x?.message || !x.message.includes("duplicate key error"))
-            require("../services/logger.js").Logger.log("error", "could not import translation from file", x?.message || x);
+// import known translations, only writing those that are new or have changed
+(async function()
+{
+    const known = require("../assets/translations.json"), keyOf = ({ code, language }) => `${language} ${code}`;
+    const existing = new Map((await FieldTranslation.find({ code: { $in: [ ...new Set(known.map(({ code }) => code)) ] } }, "code language text").lean())
+        .map(translation => [ keyOf(translation), translation.text ]));
 
-        else FieldTranslation.findOne({ code: knownTranslation.code, language: knownTranslation.language }).then(existingTranslation => // replace if changes have occurred
+    // another instance starting at the same time may import the same ones, which the unique index refuses
+    const added = known.filter(translation => !existing.has(keyOf(translation)));
+    if(added.length)
+        await FieldTranslation.insertMany(added, { ordered: false }).catch(x =>
         {
-            if(existingTranslation.text != knownTranslation.text)
-                FieldTranslation.updateOne({
-                    code: knownTranslation.code,
-                    language: knownTranslation.language
-                }, knownTranslation).catch(x =>
-                    require("../services/logger.js").Logger.log("error", "could not update translation", x?.message || x)
-                );
-        }).catch(x =>
-            require("../services/logger.js").Logger.log("error", "could not replace translation", x?.message || x)
-        );
-    });
+            if(x?.code !== 11000)
+                throw x;
+        });
+
+    for(let translation of known)
+        if(existing.has(keyOf(translation)) && existing.get(keyOf(translation)) !== translation.text)
+            await FieldTranslation.updateOne({ code: translation.code, language: translation.language }, translation);
+})().catch(x =>
+    require("../services/logger.js").Logger.log("error", "could not import translations from file", x?.message || x));
 
 module.exports = { FieldTranslation };

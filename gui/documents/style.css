@@ -323,7 +323,6 @@ html, body
     padding: 0;
     z-index: 999;
     animation: slideIn 0.3s ease-out;
-    cursor: pointer;
     overflow: hidden;
 }
 
@@ -333,55 +332,57 @@ html, body
     transition: all 0.2s ease;
 }
 
-#notification span {
-    display: block;
-    padding: 16px 20px 16px 60px;
-    font-size: 0.9em;
-    color: #1e293b;
-    line-height: 1.5;
+#notification .entry {
+    display: flex;
+    align-items: stretch;
     border-left: 35px solid #f98f5e;
     background: linear-gradient(90deg, #fff7f4 0%, white 100%);
     position: relative;
 }
 
-#notification span small {
+#notification .entry:not(:last-child) {
+    border-bottom: 1px solid #ffe4d6;
+}
+
+#notification .entry::before {
+    content: "ℹ️";
+    position: absolute;
+    left: -35px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 1.2em;
+    width: 35px;
+    text-align: center;
+}
+
+#notification button {
+    border: none;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+}
+
+#notification .message {
+    flex: 1;
+    min-width: 0;
+    padding: 16px 8px 16px 20px;
+    font-size: 0.9em;
+    color: #1e293b;
+    line-height: 1.5;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+#notification .message small {
     display: block;
     margin-top: 2px;
     font-size: 0.9em;
     color: #64748b;
 }
 
-#notification span:not(:last-child) {
-    border-bottom: 1px solid #ffe4d6;
-}
-
-#notification span::before {
-    content: "ℹ️";
-    position: absolute;
-    left: -22px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 1.4em;
-    width: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-#notification::after {
-    content: "✕";
-    position: absolute;
-    top: 8px;
-    right: 12px;
-    font-size: 1.2em;
-    color: #94a3b8;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-    font-weight: 300;
-}
-
-#notification:hover::after {
-    opacity: 1;
+#notification .dismiss {
+    padding: 0 16px;
+    color: #64748b;
 }
 
 /* Animations */
@@ -403,24 +404,6 @@ html, body
     }
 }
 
-/* Click hint */
-#notification::before {
-    content: "Click to dismiss";
-    position: absolute;
-    bottom: -24px;
-    right: 0;
-    font-size: 0.7em;
-    color: #94a3b8;
-    opacity: 0;
-    transition: all 0.2s ease;
-    pointer-events: none;
-}
-
-#notification:hover::before {
-    opacity: 0.7;
-    bottom: -20px;
-}
-
 /* Responsive design */
 @media (max-width: 640px) {
     #notification {
@@ -428,17 +411,5 @@ html, body
         bottom: 80px;
         min-width: 280px;
         max-width: calc(100vw - 20px);
-    }
-    
-    #notification span {
-        padding: 14px 16px 14px 52px;
-        border-left-width: 40px;
-        font-size: 0.85em;
-    }
-    
-    #notification span::before {
-        left: -30px;
-        width: 40px;
-        font-size: 1.3em;
     }
 }

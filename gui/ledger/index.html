@@ -1,6 +1,7 @@
 <!DOCTYPE HTML>
 <html>
     <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <script type="text/javascript" src="/js/axios/axios.min.js"></script>
         <script type="text/javascript" src="/js/vue/vue.js"></script>
         <script type="text/javascript" src="/_generic/session.js"></script>
@@ -11,6 +12,7 @@
         <div id="table">
             <table>
                 <tr>
+                    <th v-if="isConsolidated">{{ $filters.translate("general-ledger.business") }}</th>
                     <th>{{ $filters.translate("general-ledger.date") }}</th>
                     <th>{{ $filters.translate("general-ledger.document") }}</th>
                     <th>{{ $filters.translate("general-ledger.account") }}</th>
@@ -23,11 +25,12 @@
                     <th class="actionsColumn"></th>
                 </tr>
                 <tr v-for="record in records">
+                    <td v-if="isConsolidated">{{ businessName(record.business) }}</td>
                     <td>
                         {{ $filters.formatDate(record.display_date ?? record.date ?? record.posting_date) }}
                     </td>
                     <td>
-                        <a class="link" @click="goToDocument(record.document_id)">
+                        <a class="link" @click="goToDocument(record)">
                             <span v-if="record.document_external_reference">
                                 {{ record.document_external_reference }}
                             </span>
@@ -44,11 +47,11 @@
                         </a>
                     </td>
                     <td>
-                        <a class="link" @click="goToAccount(record.account._id)" :title="record.account.display_name">
+                        <a class="link" @click="goToAccount(record)" :title="record.account.display_name">
                             {{ record.account.display_number }}
                         </a>
                         <span v-if="record.account.track_open_items && record.business_partner">
-                            <a class="link" @click="goToAccount(record.account._id, record.business_partner._id)">
+                            <a class="link" @click="goToAccount(record, record.account._id, record.business_partner._id)">
                                 &nbsp;{{ record.business_partner?.full_name }}
                             </a>
                         </span>
@@ -59,7 +62,7 @@
                         </span>
                     </td>
                     <td :title="record.offset_accounts?.map(a => a.display_name).join(', ')">
-                        <a v-if="record.offset_accounts?.length" class="link" @click="goToAccount(record.offset_accounts[0]._id)">
+                        <a v-if="record.offset_accounts?.length" class="link" @click="goToAccount(record, record.offset_accounts[0]._id)">
                             {{ record.offset_accounts[0].display_number }}
                         </a>
                         <span v-if="record.offset_accounts?.length > 1">
@@ -106,13 +109,21 @@
                         {{ record.business_partner_tax_number }}
                     </td>
                     <td class="actionsColumn">
-                        <button class="kebab" @click.stop="toggleMenu(record, $event)">&#x22EE;</button>
+                        <button v-if="!isConsolidated" class="kebab" @click.stop="toggleMenu(record, $event)">&#x22EE;</button>
                     </td>
                 </tr>
                 <tr v-if="records.length == 0">
-                    <td colspan="10">
+                    <td :colspan="isConsolidated ? 11 : 10">
                         {{ $filters.translate("general-ledger.no-records") }}
                     </td>
+                </tr>
+                <tr v-if="total > records.length && records.length">
+                    <td :colspan="isConsolidated ? 11 : 10">
+                        {{ $filters.translate("general-ledger.truncated").replace("{count}", records.length).replace("{total}", total) }}
+                    </td>
+                </tr>
+                <tr v-if="businesses.some(business => business.factor !== 1)">
+                    <td colspan="11">{{ $filters.translate("general-ledger.proportional-hint") }}</td>
                 </tr>
             </table>
             <div v-if="menu" class="kebabMenu" :style="{ top: menu.top + 'px', right: menu.right + 'px' }" @click.stop>
@@ -193,8 +204,8 @@
             <span v-if="error">
                 {{ error }}
             </span>
-            <button class="newRecord" @click="openQuickRecorder()">
-                Quick Recorder
+            <button class="newRecord" @click="openQuickRecorder()" :title="$filters.translate('general-ledger.quick-recorder')">
+                {{ $filters.translate("general-ledger.quick-recorder") }}
             </button>
         </div>
         <script type="text/javascript" src="app.js"></script>

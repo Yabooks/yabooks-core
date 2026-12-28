@@ -232,6 +232,52 @@ const generalLedgerEnrichedFields = [ "account", "business_partner", "asset", "o
     "open_item_relations", "open_amount", "all_accruals", "accrued_by" ];
 const generalLedgerFilterAliases = { "account._id": "account", "business_partner._id": "business_partner", "asset._id": "asset" };
 
+// entries of the default ledger and an alternate ledger as pipeline and options for paginatedAggregatePipelineWithFilters();
+// business is the id of a business, or a condition for several ones (e.g. { $in: [ ... ] })
+const generalLedgerQuery = (business, alternate_ledger) =>
+{
+    const inLedger = { "ledger_transactions.alternate_ledger": { $in: [ null, alternate_ledger ] } };
+
+    const pipeline = [
+        { $match: { business, posted: true } },
+        { $set: { document_ledger_transactions: "$ledger_transactions" } },
+        { $unwind: "$ledger_transactions" },
+        { $match: inLedger },
+        { $set: { "business_partner": { $ifNull: [ "$ledger_transactions.override_business_partner", "$business_partner", null ] } } },
+        { $replaceRoot: { newRoot: { $mergeObjects: [ "$$ROOT", "$ledger_transactions", {
+            document_id: "$$ROOT._id",
+            document_date: "$$ROOT.date",
+            document_type: "$$ROOT.type",
+            document_internal_reference: "$$ROOT.internal_reference",
+            document_external_reference: "$$ROOT.external_reference",
+            business_partner: "$$ROOT.business_partner"
+        } ] } }  },
+        { $unset: [ "override_business_partner", "thumbnail", "type" ] },
+        { $project: { bytes: 0, ledger_transactions: 0, cost_transactions: 0, date: 0 } },
+        { $match: { account: { $ne: null } } } // ledger transactions without account are dropped by the account lookup below
+    ];
+
+    const options = {
+        // added per ledger transaction, so only for the requested page unless filtered or sorted by the request
+        enrich: [
+            ...offsetAccountStages({ $in: [ { $ifNull: [ "$$this.alternate_ledger", null ] }, [ null, { $literal: alternate_ledger } ] ] }),
+            { $lookup: { from: LedgerAccount.collection.collectionName, localField: "account", foreignField: "_id", as: "account" } },
+            { $unwind: "$account" },
+            { $lookup: { from: Identity.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "business_partner" } },
+            { $unwind: { path: "$business_partner", preserveNullAndEmptyArrays: true } },
+            { $lookup: { from: Asset.collection.collectionName, localField: "asset", foreignField: "_id", as: "asset" } },
+            { $unwind: { path: "$asset", preserveNullAndEmptyArrays: true } },
+            ...openItemStatusStages(business, inLedger),
+            ...accrualStages(business, inLedger)
+        ],
+        enrichedFields: generalLedgerEnrichedFields,
+        aliases: generalLedgerFilterAliases,
+        sort: { "posting_date": 1, "_id": 1 } // _id for a definite order across pages
+    };
+
+    return { pipeline, options };
+};
+
 // helpers for creating cancelation and accrual records: calendar days as "YYYY-MM-DD", amounts in cents to avoid rounding drift
 const toDay = (date) => !date ? null : date instanceof Date ? date.toISOString().slice(0, 10) : new Date(date.split("Z")[0] + "Z").toISOString().slice(0, 10);
 const toCents = (amount) => Math.round(parseFloat(amount?.toString() ?? "0") * 100);
@@ -390,41 +436,8 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "read", "general-ledger", req.params.id, res);
 
-            res.send(await req.paginatedAggregatePipelineWithFilters(Document,
-            [
-                { $match: { business: new mongoose.Types.ObjectId(req.params.id), posted: true } },
-                { $set: { document_ledger_transactions: "$ledger_transactions" } },
-                { $unwind: "$ledger_transactions" },
-                { $match: { $or: [ { "ledger_transactions.alternate_ledger": null }, { "ledger_transactions.alternate_ledger": req.params.alternate_ledger} ] } },
-                { $set: { "business_partner": { $ifNull: [ "$ledger_transactions.override_business_partner", "$business_partner", null ] } } },
-                { $replaceRoot: { newRoot: { $mergeObjects: [ "$$ROOT", "$ledger_transactions", {
-                    document_id: "$$ROOT._id",
-                    document_date: "$$ROOT.date",
-                    document_type: "$$ROOT.type",
-                    document_internal_reference: "$$ROOT.internal_reference",
-                    document_external_reference: "$$ROOT.external_reference",
-                    business_partner: "$$ROOT.business_partner"
-                } ] } }  },
-                { $unset: [ "override_business_partner", "thumbnail", "type" ] },
-                { $project: { bytes: 0, ledger_transactions: 0, cost_transactions: 0, date: 0 } },
-                { $match: { account: { $ne: null } } } // ledger transactions without account are dropped by the account lookup below
-            ], {
-                // added per ledger transaction, so only for the requested page unless filtered or sorted by the request
-                enrich: [
-                    ...offsetAccountStages({ $in: [ { $ifNull: [ "$$this.alternate_ledger", null ] }, [ null, { $literal: req.params.alternate_ledger } ] ] }),
-                    { $lookup: { from: LedgerAccount.collection.collectionName, localField: "account", foreignField: "_id", as: "account" } },
-                    { $unwind: "$account" },
-                    { $lookup: { from: Identity.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "business_partner" } },
-                    { $unwind: { path: "$business_partner", preserveNullAndEmptyArrays: true } },
-                    { $lookup: { from: Asset.collection.collectionName, localField: "asset", foreignField: "_id", as: "asset" } },
-                    { $unwind: { path: "$asset", preserveNullAndEmptyArrays: true } },
-                    ...openItemStatusStages(new mongoose.Types.ObjectId(req.params.id), { $or: [ { "ledger_transactions.alternate_ledger": null }, { "ledger_transactions.alternate_ledger": req.params.alternate_ledger } ] }),
-                    ...accrualStages(new mongoose.Types.ObjectId(req.params.id), { $or: [ { "ledger_transactions.alternate_ledger": null }, { "ledger_transactions.alternate_ledger": req.params.alternate_ledger } ] })
-                ],
-                enrichedFields: generalLedgerEnrichedFields,
-                aliases: generalLedgerFilterAliases,
-                sort: { "posting_date": 1, "_id": 1 } // _id for a definite order across pages
-            }));
+            const { pipeline, options } = generalLedgerQuery(new mongoose.Types.ObjectId(req.params.id), req.params.alternate_ledger);
+            res.send(await req.paginatedAggregatePipelineWithFilters(Document, pipeline, options));
         }
         catch(x) { next(x) }
     });
@@ -1151,3 +1164,5 @@ module.exports = function(api)
         catch(x) { next(x) }
     });
 };
+
+module.exports.generalLedgerQuery = generalLedgerQuery;

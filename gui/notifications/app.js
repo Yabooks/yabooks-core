@@ -12,6 +12,13 @@ let app = Vue.createApp(
     mounted()
     {
         this.loadNotifications();
+
+        // the main window tells about notifications removed meanwhile, e.g. tasks another administrator completed
+        self.addEventListener("message", (event) =>
+        {
+            if(event.source === parent && event.data?.notification_removed)
+                this.notifications = this.notifications.filter(({ _id }) => _id !== event.data.notification_removed);
+        });
     },
 
     methods:
@@ -19,11 +26,39 @@ let app = Vue.createApp(
         async loadNotifications()
         {
             await loadTranslations({ "code*": "home.notifications." });
+            await loadTranslations({ "code*": "apps-registry.executable." });
 
             let res = await axios.get(`/api/v1/notifications?type=user_notification`);
             this.notifications = res.data.data;
+            await this.describeExecutableRequests();
             this.error = null;
             this.$forceUpdate();
+        },
+
+        // stored texts are in the language of the user at that time, so those of the core are translated again
+        async describeExecutableRequests()
+        {
+            const tasks = this.notifications.filter(notification => notification.executable_request);
+            if(!tasks.length)
+                return;
+
+            try
+            {
+                const apps = (await axios.get("/api/v1/apps/executable-requests")).data.data;
+                for(let task of tasks)
+                {
+                    const app = apps.find(app => app.requested_executable._id === task.executable_request);
+                    if(!app)
+                        continue;
+
+                    const { auto_start_command: command, install_path: path } = app.requested_executable;
+                    const plain = (value) => String(value).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, " ").slice(0, 80); // as in services/app-executable.js
+                    const values = { app: plain(app.name), id: plain(app.bundle_id || app._id), command, path };
+                    task.title = this.$filters.translate("apps-registry.executable.task");
+                    task.text = this.$filters.translate("apps-registry.executable.task.text").replace(/\{(app|id|command|path)\}/g, (_, key) => values[key]);
+                }
+            }
+            catch(x) { console.error(x); } // the stored texts are shown
         },
 
         isTask(notification)

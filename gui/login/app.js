@@ -71,7 +71,7 @@ let app = Vue.createApp(
                     this.stage = "password";
                 
                 // authentication unsuccessful
-                else alert(x?.response?.data?.error_description || x?.response?.data?.error || "Error!");
+                else alert(x?.response?.data?.error_description || x?.response?.data?.error || this.$filters.translate("start.login.error"));
             }
             finally
             {

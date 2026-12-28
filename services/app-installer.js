@@ -14,8 +14,9 @@ const appsDirectory = () => path.resolve(process.env.installed_apps_dir || "./in
 // the app marketplace that subscription codes are redeemed at
 const MARKET_URL = "https://market.yabooks.net";
 
-/** whether a path lies within the directory of installed apps, so that it may be deleted when an app is removed */
-const isWithinAppsDirectory = (dir) => !!dir && path.resolve(dir).startsWith(appsDirectory() + path.sep);
+/** directory the package of an app is extracted to; only this one may be deleted when an app is removed, as an app may
+ *  run from any other directory as well, e.g. from the one of another app */
+const directoryOfApp = (app_id) => path.join(appsDirectory(), String(app_id));
 
 /**
  * reads a zip archive and checks that it is an app package, i.e. contains a package.json with an existing main file;
@@ -139,4 +140,4 @@ async function downloadSubscription(subscription_key)
     return Buffer.from(await response.arrayBuffer());
 }
 
-module.exports = { MARKET_URL, appsDirectory, isWithinAppsDirectory, readPackage, extractPackage, missingDependencies, installDependencies, downloadSubscription };
+module.exports = { MARKET_URL, appsDirectory, directoryOfApp, readPackage, extractPackage, missingDependencies, installDependencies, downloadSubscription };

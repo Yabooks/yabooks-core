@@ -1,6 +1,7 @@
 // helpers to keep request input from altering the meaning of database queries, updates and aggregation pipelines
 
-const badRequest = (message) => Object.assign(new Error(message), { statusCode: 400 });
+// info is added to the response, e.g. a code (and values) by which the GUI finds a translation of the message
+const badRequest = (message, info) => Object.assign(new Error(message), { statusCode: 400, info });
 
 // fields that hold credentials and must never be filtered, sorted or projected on by request input, as that would allow
 // to read them out character by character

@@ -1,21 +1,13 @@
 /* extends the styles of the balances */
 
-.container.consolidated
-{
-    box-sizing: border-box;
-    width: max-content;
-    min-width: min(948px, 100%);
-    overflow-x: auto;
-}
-
 .container.group table, .container.consolidated table
 {
     width: 100%;
-    border-collapse: collapse;
 }
 
-.container.group table :is(th, td), .container.consolidated table :is(th, td),
-.container.group table :is(td:first-child, td:last-child), .container.consolidated table :is(td:first-child, td:last-child)
+.container.group table { border-collapse: collapse; }
+
+.container.group table :is(th, td), .container.group table :is(td:first-child, td:last-child)
 {
     width: auto;
     padding: 5px 10px;
@@ -36,16 +28,13 @@
     text-align: right;
 }
 
-.consolidated tr.type th
-{
-    padding-top: 24px;
-    color: #6b7280;
-    border-bottom: 1px solid #9ca3af;
-}
-
-.consolidated tr.type:first-child th { padding-top: 0; }
-#app .consolidated tr.sum td { font-weight: 600; border-bottom: none; }
-.consolidated td.group-amount { font-weight: 600; }
+/* same look as the list of balances, with an amount column more */
+.container.consolidated table td { width: 150px; }
+.container.consolidated table td:first-child { width: auto; }
+.container.consolidated table td.actions { width: 40px; }
+.consolidated tr.sum td { font-weight: 600; }
+.container.consolidated table th.actions { text-align: center; }
+.info { cursor: help; } /* information icon, whose text is shown when hovering over it */
 
 .group-actions, .group-actions form
 {
@@ -58,12 +47,72 @@
 
 .group-actions { margin-top: 16px; }
 
+/* buttons and inputs look like those of the dialogs */
+.group-actions :is(button, input)
+{
+    padding: 6px 16px;
+    border: 1px solid #dddddd;
+    border-radius: 4px;
+    background: #ffffff;
+    font: inherit;
+    font-size: 14px;
+}
+
+.group-actions input { padding: 5px 8px; }
+.group-actions button { cursor: pointer; }
+.group-actions button:hover:not(:disabled) { border-color: #ff6b35; }
+
+.group-actions button.primary
+{
+    border-color: #ff6b35;
+    background: #ff6b35;
+    color: #ffffff;
+}
+
+.group-actions button:disabled
+{
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* icon buttons, styled like the ones in the list of documents */
+.container.group td.actions button
+{
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    cursor: pointer;
+    background: #fff7f4;
+    border: 1px solid #ffe4d6;
+    border-radius: 8px;
+    transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.container.group td.actions button:hover
+{
+    background: #ffe4d6;
+    transform: translateY(-1px);
+}
+
+.container.group td.actions button.delete:hover
+{
+    background: #fee2e2;
+    border-color: #fecaca;
+}
+
 .hint
 {
     margin: 10px 0 0 0;
     color: #6b7280;
     font-size: 13px;
 }
+
+.ledger { margin: 0 0 16px 0; }
+.ledger .hint { display: block; margin-top: 4px; }
 
 .success
 {
@@ -92,7 +141,7 @@
 
 @media print
 {
-    .container.group, .warnings
+    .container.group, .warnings, .info
     {
         display: none;
     }

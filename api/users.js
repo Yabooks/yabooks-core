@@ -1,6 +1,6 @@
 const { sendPicture } = require("../services/files.js");
 const { User, Session } = require("../models/user.js"), bcrypt = require("bcrypt");
-const { subjectOfUser } = require("../services/casbin.js"), { hasOtherActiveAdministrator } = require("../services/permissions.js");
+const { subjectOfUser } = require("../services/casbin.js"), { hasOtherActiveAdministrator, isRequestedByAdministrator } = require("../services/permissions.js");
 
 // fields that are never sent to clients
 const secretFields = [ "-password_hash", "-authenticator_key", "-external_auth_info" ];
@@ -13,6 +13,18 @@ const minPasswordLength = 8;
 
 module.exports = function(api)
 {
+    // the permission to write users must not suffice to take over the account of an administrator, e.g. by setting its
+    // password, so changes to administrators are left to administrators
+    const requireMayManage = async (req, res, _id) =>
+    {
+        await req.permissions.requirePermission(req, "write", "users", null, res);
+        if(!await req.permissions.isAdministrator(subjectOfUser(_id)) || await isRequestedByAdministrator(req.permissions, req))
+            return;
+
+        res.status(403).send({ error: "permission denied", details: "only administrators may manage administrators" });
+        throw "handled";
+    };
+
     // id of the user of the request's session, if any
     const ownUserId = async (req) => req.auth?.session_id ? (await Session.findOne({ _id: req.auth.session_id }, "user").lean())?.user : undefined;
 
@@ -314,7 +326,7 @@ module.exports = function(api)
             const fields = isOwn && !await req.permissions.isAllowed(req, "write", "users") ? ownFields : adminFields;
 
             if(!isOwn)
-                await req.permissions.requirePermission(req, "write", "users", null, res);
+                await requireMayManage(req, res, _id);
 
             if(!_id || !await User.exists({ _id }))
                 return res.status(404).send({ error: "not found" });
@@ -377,7 +389,7 @@ module.exports = function(api)
         {
             const { _id, isOwn } = await resolve(req);
             if(!isOwn)
-                await req.permissions.requirePermission(req, "write", "users", null, res);
+                await requireMayManage(req, res, _id);
 
             const user = _id && await User.findOne({ _id });
             if(!user)
@@ -431,9 +443,8 @@ module.exports = function(api)
     {
         try
         {
-            await req.permissions.requirePermission(req, "write", "users", null, res);
-
             const { _id, isOwn } = await resolve(req);
+            await requireMayManage(req, res, _id);
             if(isOwn)
                 return res.status(409).send({ error: "conflict", details: "users cannot deactivate themselves" });
 
@@ -474,7 +485,7 @@ module.exports = function(api)
     {
         try
         {
-            await req.permissions.requirePermission(req, "write", "users", null, res);
+            await requireMayManage(req, res, req.params.id);
 
             const { matchedCount } = await User.updateOne({ _id: req.params.id }, { active: true });
             if(!matchedCount)
@@ -597,7 +608,7 @@ module.exports = function(api)
         {
             const { _id, isOwn } = await resolve(req);
             if(!isOwn)
-                await req.permissions.requirePermission(req, "write", "users", null, res);
+                await requireMayManage(req, res, _id);
 
             let user = _id && await User.findOne({ _id });
             if(!user)

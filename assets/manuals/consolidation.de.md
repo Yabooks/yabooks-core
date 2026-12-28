@@ -5,12 +5,11 @@ Wähle das Mutterunternehmen aus, öffne **Salden** und wechsle beim Feld **Buch
 
 Für jedes Konto siehst du
 
-*  den Saldo **je Unternehmen**,
 *  die **Summe** der Einzelsalden,
 *  die **Konsolidierung**, also alle Buchungen im Konzernbuch, und
 *  den **Konzernsaldo** als Ergebnis daraus.
 
-Sollsalden sind positiv, Habensalden negativ dargestellt. Die Salden werden bei jedem Aufruf neu berechnet. Bilanzkonten zeigen den Stand am Ende des Zeitraums, Erfolgskonten nur die Bewegungen innerhalb des Zeitraums.
+Mit 📋 öffnest du die Buchungen eines Kontos im gewählten Zeitraum, und zwar über alle einbezogenen Unternehmen. Vermögen und Aufwendungen sind bei einem Sollsaldo positiv; Eigenkapital, Fremdkapital und Erträge bei einem Habensaldo. Die Salden werden bei jedem Aufruf neu berechnet. Bilanzkonten zeigen den Stand am Ende des Zeitraums, Erfolgskonten nur die Bewegungen innerhalb des Zeitraums.
 
 ## Das Konzernbuch
 Konsolidierungsbuchungen werden in einem *alternativen Buch* erfasst, zum Beispiel `Konzern`. Der Einzelabschluss bleibt dadurch unverändert.
@@ -44,7 +43,7 @@ Mit dem Feld **Buch** in den Salden wechselst du bei gleichem Zeitraum zwischen
 ## Tochterunternehmen hinzufügen
 Klicke auf **Tochterunternehmen hinzufügen** und lege Folgendes fest:
 
-*  **Konzernbuch**: Name des alternativen Buchs. Ein Unternehmen kann mehrere Konzernbücher führen, etwa für unterschiedliche Rechnungslegungsstandards.
+*  **Konzernbuch**: Das alternative Buch, in dem die Konsolidierungsbuchungen erfasst werden. Wähle ein bestehendes oder **Neues Buch...** Es kann nachträglich nicht geändert werden. Ein Unternehmen kann mehrere Konzernbücher führen, etwa für unterschiedliche Rechnungslegungsstandards.
 *  **Inhaber:in** und **Tochterunternehmen**: Suche zuerst die Organisation, der das Unternehmen gehört.
 *  **Methode**
    *  *Vollkonsolidierung*: Die Salden werden zu 100 % übernommen. Fremde Anteile buchst du im Konzernbuch.
@@ -101,6 +100,7 @@ Um es danach wieder zu sperren, sperre das Konzernbuch erneut mit demselben Datu
 Willst du ein Tochterunternehmen rückwirkend hinzufügen, ist zuerst das Konzernbuch zu entsperren.
 
 ## Fehlermeldungen und Einschränkungen
-*  **permission denied**: Du benötigst das Leserecht für das Hauptbuch *aller* einbezogenen Unternehmen. Teilsummen werden nicht angezeigt.
-*  **different currencies**: Alle einbezogenen Unternehmen müssen derzeit dieselbe Währung verwenden.
-*  **consolidated more than once**: Ein Unternehmen ist sowohl direkt als auch über ein anderes Tochterunternehmen einbezogen. Entferne einen der beiden Einträge.
+*  **Leserecht für das Hauptbuch**: Du benötigst das Leserecht für das Hauptbuch *aller* einbezogenen Unternehmen. Teilsummen werden nicht angezeigt.
+*  **Unterschiedliche Währungen**: Alle einbezogenen Unternehmen müssen derzeit dieselbe Währung verwenden.
+*  **Mehrfach einbezogen**: Ein Unternehmen ist sowohl direkt als auch über ein anderes Tochterunternehmen einbezogen. Entferne einen der beiden Einträge.
+*  **Buch ist gesperrt**: Die Einbeziehung eines gesperrten Zeitraums kann nicht geändert werden. Entsperre zuerst das Konzernbuch.

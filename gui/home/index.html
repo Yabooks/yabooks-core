@@ -1,6 +1,7 @@
 <!DOCTYPE HTML>
 <html>
     <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="stylesheet" type="text/css" href="style.css" />
         <script type="text/javascript" src="/js/axios/axios.min.js"></script>
         <script type="text/javascript" src="/js/vue/vue.js"></script>
@@ -27,7 +28,7 @@
             </div>
             <template v-for="app in apps">
                 <div class="app" v-if="app.link" @click="navigate(app)">
-                    <img class="icon" :src="app.icon" @load="onIconLoad" @error="onIconLoad" />
+                    <img class="icon" :src="app.icon || '/apps/icon.png'" @load="onIconLoad" @error="onIconLoad" />
                     <span :alt="$filters.translate(app.translated_names, null, app.name)">
                         {{ $filters.translate(app.translated_names, null, app.name) }}
                     </span>
@@ -61,7 +62,7 @@
                 {
                     await loadTranslations({ "code*": "home." });
 
-                    let res = await axios.get("/api/v1/apps")
+                    let res = await axios.get("/api/v1/apps?limit=1000");
                     this.apps = res.data.data;
 
                     // show the settings only to those who may see at least one part of them

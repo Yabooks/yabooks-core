@@ -45,7 +45,8 @@ async function resolveSubsidiaries(parent, alternate_ledger, until)
 
             // the same balances must not be added twice
             if(seen.has(subsidiary))
-                throw Object.assign(new Error(`a business is consolidated more than once in ledger ${alternate_ledger} (${subsidiary})`), { statusCode: 409 });
+                throw Object.assign(new Error(`a business is consolidated more than once in ledger ${alternate_ledger} (${subsidiary})`),
+                    { statusCode: 409, info: { code: "included-twice", alternate_ledger } });
             seen.add(subsidiary);
 
             const member = {

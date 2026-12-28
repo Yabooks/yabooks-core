@@ -4,7 +4,7 @@ The document editor shows a document next to all of its data. Open it with ‚úèÔ∏
 
 ![The document editor with the ledger tab](screenshots/en/document-ledger.jpg "File preview on the left, the selected tab on the right")
 
-The file is shown on the left (on narrow screens above the data), the selected tab on the right. The bar at the top holds the tabs:
+The file is shown on the left (on narrow screens above the data), the selected tab on the right. When you select a tab on a narrow screen, the view jumps to the data; scroll up to see the file. Wide tables can be moved sideways. The bar at the top holds the tabs:
 
 | Button | Content |
 | --- | --- |

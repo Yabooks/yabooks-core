@@ -1,6 +1,7 @@
 <!DOCTYPE HTML>
 <html>
     <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>YaBooks</title>
         <base target="main" />
         <link rel="icon" type="image/png" href="/_generic/icon.png"/>
@@ -12,7 +13,7 @@
     </head>
     <body>
         <main>
-            <iframe id="main" name="main" src="/login/" @load="updateSessionData()"></iframe>
+            <iframe id="main" name="main" :src="startUrl" @load="updateSessionData()"></iframe>
             <nav>
                 <a :href="(loggedIn ? '/home/' : '/login/')" style="font-weight: bold">
                     {{ $filters.translate("start.home") }}
@@ -23,8 +24,9 @@
                 <a @click="logout" v-if="loggedIn && !isInSingleUserMode">
                     {{ $filters.translate("start.logout") }}
                 </a>
-                <a @click="openModal('/notifications/')" v-if="loggedIn">
-                    {{ $filters.translate("start.notifications") }}
+                <a @click="openModal('/notifications/')" v-if="loggedIn" :title="$filters.translate('start.notifications')">
+                    <span class="icon">&#x1F514;</span>
+                    <span class="text">{{ $filters.translate("start.notifications") }}</span>
                     <span class="badge" v-if="notifications">
                         {{ notifications }}
                     </span>
@@ -32,7 +34,7 @@
                 <span id="session">
                     <img v-if="loggedIn" src="/api/v1/session/profile-picture" id="picture"
                         @click="openModal('/profile/')" />
-                    <a :href="`/people/#/businesses/${selectedBusinessId}`">
+                    <a @click="openModal(`/people/business.html?id=${selectedBusinessId}`)">
                         <img v-if="selectedBusinessId" id="logo" :title="selectedBusinessName"
                             :src="`/api/v1/businesses/${selectedBusinessId}/logo`"
                             :class="{ recentlyChanged: selectedBusinessHasRecentlyChanged }" />
@@ -41,7 +43,7 @@
             </nav>
             <div id="shadow" v-if="modal">
                 <iframe id="modal" name="modal" :src="modal"></iframe>
-                <button id="close" @click="openModal(false)" alt="close">&#10006;</button>
+                <button id="close" @click="openModal(false)" :title="$filters.translate('start.close')">&#10006;</button>
             </div>
         </main>
         <script type="text/javascript">
@@ -65,6 +67,9 @@
                 {
                     return {
                         modal: false,
+                        // a page addressed in the url is opened once mounted; the login page would race against it, as it
+                        // leads users who are already signed in to the home screen
+                        startUrl: self.location.hash ? undefined : "/login/",
                         loggedIn: false,
                         notifications: 0,
                         selectedBusinessId: null,
@@ -77,7 +82,8 @@
                 async mounted()
                 {
                     await loadTranslations({ "code*": "start." });
-                    frames.main.location = await this.getDefaultMainUrl();
+                    if(self.location.hash)
+                        frames.main.location = await this.getDefaultMainUrl();
 
                     // ask if application may show system notifications
                     if("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied")
@@ -154,6 +160,16 @@
                         {
                             const msg = JSON.parse(event.data);
 
+                            // a notification has been removed, e.g. a task someone else completed
+                            if(msg.removed)
+                            {
+                                const counter = await axios.get("/api/v1/notifications?limit=0&read=false&type=user_notification");
+                                this.notifications = counter.data.total;
+                                try { frames.modal?.postMessage({ notification_removed: msg.removed }, self.location.origin); }
+                                catch(x) {}
+                                return;
+                            }
+
                             // do not notify about app notifications as they are not meant to be handled by the user
                             if(msg.type == "app_notification")
                                 return;
@@ -189,7 +205,7 @@
                     activateSingleUserMode(email, pw) // called from electron desktop.js
                     {
                         this.isInSingleUserMode = true;
-                        frames.main.window.app.login(email, pw);
+                        frames.main.window.app?.login?.(email, pw); // already signed in if another page than the login is open
                     },
 
                     async reloadLanguageFromSession()
@@ -210,6 +226,13 @@
                       * and that this business is shown as selected in the top right corner */
                     async updateSessionData()
                     {
+                        try {
+                            // the frame is still empty, i.e. the page addressed in the url has not been opened yet
+                            if(frames.main.location.href === "about:blank")
+                                return;
+                        }
+                        catch(x) {}
+
                         try {
                             // if URL access is not blocked by cross-origin restrictions, tell the URL to the app
                             window.postMessage({ main_url: frames.main.location.href });

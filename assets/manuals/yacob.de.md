@@ -27,17 +27,30 @@ Mit 📎 hängst du ein Bild, PDF, eine Text-, Markdown-, CSV- oder JSON-Datei a
 
 ## Änderungen freigeben
 
-YaCob **ändert niemals Daten, ohne zu fragen**. Will es etwas anlegen, ändern oder löschen, zeigt es die geplante Anfrage mit den Schaltflächen **Approve** (freigeben) und **Deny** (ablehnen).
+YaCob **ändert niemals Daten, ohne zu fragen**. Will es etwas anlegen, ändern oder löschen, zeigt es die geplante Anfrage mit den Schaltflächen **Freigeben** und **Ablehnen**.
 
 * Prüfe die Parameter sorgfältig, z. B. Konten, Beträge und Datumsangaben.
-* **Approve** lässt YaCob die Anfrage ausführen, **Deny** lehnt sie ab. Eine abgelehnte Anfrage wiederholt YaCob nicht.
+* **Freigeben** lässt YaCob die Anfrage ausführen, **Ablehnen** lehnt sie ab. Eine abgelehnte Anfrage wiederholt YaCob nicht.
 
 Änderungen durch YaCob werden wie jede andere Änderung im [Prüfprotokoll](settings.de#protokolle) festgehalten.
+
+## Andere KI-Agenten verbinden
+
+Auch andere KI-Agenten, die das *Model Context Protocol* (MCP) unterstützen, können auf YaBooks zugreifen.
+
+1. Klicke in YaCob rechts oben auf **🔌 MCP** und kopiere die **MCP-URL**.
+2. Klicke auf **Zugriffstoken erstellen**. Das Token gilt 90 Tage und wird nur einmal angezeigt.
+3. Trage URL und Token im Agenten ein, oder übernimm die angezeigte Konfiguration. Das Token wird als Header `Authorization: Bearer …` gesendet.
+
+> ⚠️ **Achtung:** Der Agent handelt mit **deinen** Berechtigungen. Ob er vor Änderungen nachfragt, hängt vom Agenten und seinen Einstellungen ab. Zum Widerrufen wähle in deinem Profil **Auf allen anderen Geräten abmelden**.
+
+Der Agent muss den Server erreichen können und eigene Header unterstützen; eine Anmeldung per OAuth wird nicht angeboten.
 
 ## Gut zu wissen
 
 * Die Unterhaltung wird nur im Arbeitsspeicher gehalten: **Neuladen der Seite löscht den Chat**.
 * YaCob beantwortet nur Fragen zu den Daten in YaBooks, keine allgemeinen Fragen.
+* Bilder aus dem Internet werden in Antworten nur verlinkt, nicht geladen, damit manipulierte Dokumente auf diesem Weg keine Daten nach außen senden können.
 * KI kann Fehler machen. Prüfe wichtige Antworten, z. B. in den [Salden](balances.de) oder im [Hauptbuch](general-ledger.de), bevor du dich darauf verlässt.
 
 ## Verwandte Themen

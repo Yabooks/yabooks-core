@@ -71,17 +71,18 @@ async function assertConsistent(model, entry, before)
 
     const share = parseFloat(entry.share);
     if(!(share > 0 && share <= 100))
-        throw badRequest("share must be a percentage above 0 and up to 100");
+        throw badRequest("share must be a percentage above 0 and up to 100", { code: "invalid-share" });
 
     if(entry.valid_to && entry.valid_to < entry.valid_from)
-        throw badRequest("valid_to must not be before valid_from");
+        throw badRequest("valid_to must not be before valid_from", { code: "invalid-period" });
 
     const others = await model.find({ _id: { $ne: entry._id }, alternate_ledger: entry.alternate_ledger }).lean();
 
     const overlapping = others.find(other => String(other.parent) === String(entry.parent) && String(other.subsidiary) === String(entry.subsidiary) &&
         (!entry.valid_to || other.valid_from <= entry.valid_to) && (!other.valid_to || other.valid_to >= entry.valid_from));
     if(overlapping)
-        throw badRequest(`the subsidiary is already consolidated from ${toDay(overlapping.valid_from)}${overlapping.valid_to ? ` until ${toDay(overlapping.valid_to)}` : ""}`);
+        throw badRequest(`the subsidiary is already consolidated from ${toDay(overlapping.valid_from)}${overlapping.valid_to ? ` until ${toDay(overlapping.valid_to)}` : ""}`,
+            { code: overlapping.valid_to ? "overlapping" : "overlapping.open-ended", valid_from: toDay(overlapping.valid_from), valid_to: toDay(overlapping.valid_to) });
 
     // the parent must not be a (direct or indirect) subsidiary of its own subsidiary, whatever the period
     const reachable = new Set([ String(entry.subsidiary) ]);
@@ -91,7 +92,7 @@ async function assertConsistent(model, entry, before)
                 reachable.add(String(other.subsidiary));
 
     if(reachable.has(String(entry.parent)))
-        throw badRequest("a business cannot be consolidated into itself, neither directly nor indirectly");
+        throw badRequest("a business cannot be consolidated into itself, neither directly nor indirectly", { code: "circular" });
 }
 
 // what an entry states about the days up to and including lockedUntil, comparable as string; null if nothing
@@ -113,7 +114,8 @@ async function assertPeriodLock(before, after)
     const lockedUntil = lockedUntilOf(locksOf(await Business.findOne({ _id: parent }, "locked_until alternate_ledger_locks").lean()), alternate_ledger);
 
     if(lockedUntil && lockedStateOf(before, lockedUntil) !== lockedStateOf(after, lockedUntil))
-        throw new PeriodLockError(`the consolidation of a period cannot be changed while ledger ${alternate_ledger} of the parent business is locked (until ${lockedUntil})`);
+        throw new PeriodLockError(`the consolidation of a period cannot be changed while ledger ${alternate_ledger} of the parent business is locked (until ${lockedUntil})`,
+            { code: "period-locked", alternate_ledger, locked_until: lockedUntil });
 }
 
 module.exports = { Consolidation };

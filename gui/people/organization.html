@@ -1,6 +1,7 @@
 <!DOCTYPE HTML>
 <html>
     <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <script type="text/javascript" src="/js/axios/axios.min.js"></script>
         <script type="text/javascript" src="/js/vue/vue.js"></script>
         <script type="text/javascript" src="/_generic/session.js"></script>
@@ -466,7 +467,7 @@
                     selectBusiness: async (business) =>
                     {
                         // store selection in session and refresh page
-                        await axios.put("/api/v1/session", { business: business._id });
+                        await axios.patch("/api/v1/session", { business: business._id });
                         console.info("context changed to business", business._id);
                         window.parent.document.app.updateSessionData();
                     }

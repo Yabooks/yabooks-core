@@ -41,6 +41,18 @@ Die Rolle bestimmt, was die App darf; du kannst sie später unter [Einstellungen
 
 Beim Verbinden einer externen App mit einem API-Key wird der Key **nur einmal** angezeigt. Klicke auf **Kopieren**, hinterlege ihn in der Konfiguration der externen App und klicke auf **Fertig**. Geht der Key verloren, entferne die App und registriere sie neu.
 
+## Startbefehle freigeben
+
+Der Startbefehl einer App bestimmt, welches Programm mit den Rechten von YaBooks auf dem Server läuft. Eine App kann ihn und ihr Installationsverzeichnis deshalb nicht selbst ändern, sondern nur darum **ansuchen**:
+
+1. Alle Administratorinnen und Administratoren erhalten eine Aufgabe in ihren [Benachrichtigungen](getting-started.de#benachrichtigungen). **öffnen** führt zum **App-Marktplatz**, wo die Anfrage unter *Angefragte Startbefehle* samt dem derzeitigen Befehl steht.
+2. Prüfe dort **Befehl** und **Verzeichnis** und klicke auf **Freigeben** oder **Ablehnen**.
+3. Die erste Entscheidung gilt für alle, die Aufgabe verschwindet bei allen anderen. Nach einer Freigabe wird die App sofort mit dem neuen Befehl (neu) gestartet; nach einer Ablehnung läuft sie unverändert weiter.
+
+Fragt die App etwas anderes an, ersetzt das die bisherige Anfrage. Denselben abgelehnten Befehl kann sie nicht erneut anfragen; er bleibt im App-Marktplatz als *abgelehnt* sichtbar und kann dort nachträglich freigegeben werden.
+
+> ⚠️ **Achtung:** Freigegeben wird der Befehl, nicht der Inhalt der Dateien, die er ausführt. Gib nur Befehle von Apps frei, denen du vertraust und deren Änderung du erwartest.
+
 ## Apps und deine Daten
 
 * Apps können Belege, Buchungen, Benachrichtigungen und Aufgaben anlegen. Änderungen durch Apps werden im [Prüfprotokoll](settings.de#protokolle) mit dem Namen der App festgehalten.

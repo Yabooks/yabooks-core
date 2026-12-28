@@ -4,7 +4,7 @@ Der Beleg-Editor zeigt einen Beleg neben all seinen Daten. Du öffnest ihn mit �
 
 ![Der Beleg-Editor mit dem Reiter Hauptbuch](screenshots/de/document-ledger.jpg "Links die Vorschau der Datei, rechts der gewählte Reiter")
 
-Die Datei wird links angezeigt (auf schmalen Bildschirmen oberhalb der Daten), der gewählte Reiter rechts. Die Leiste oben enthält die Reiter:
+Die Datei wird links angezeigt (auf schmalen Bildschirmen oberhalb der Daten), der gewählte Reiter rechts. Wählst du auf einem schmalen Bildschirm einen Reiter, springt die Ansicht zu den Daten; scrolle hinauf, um die Datei zu sehen. Breite Tabellen lassen sich seitlich verschieben. Die Leiste oben enthält die Reiter:
 
 | Schaltfläche | Inhalt |
 | --- | --- |

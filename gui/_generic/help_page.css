@@ -103,6 +103,13 @@ body {
   color: var(--accent);
 }
 
+/* logo and profile picture of the main window overlap the top right corner, unless they fit into its menu bar */
+@media (min-width: 1101px) {
+  .topbar {
+    padding-right: 112px;
+  }
+}
+
 /* page layout: content and table of contents */
 .layout {
   display: grid;

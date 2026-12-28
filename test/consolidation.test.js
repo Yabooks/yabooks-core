@@ -189,6 +189,37 @@ describe("consolidated balances", () =>
         assert.deepEqual(res.body.warnings.map(warning => warning.code), [ "subsidiary-left" ]);
     });
 
+    test("the transactions of an account add up to its balance", async () =>
+    {
+        const [ parent, subsidiary, associate ] = [ await setupBusiness("P9"), await setupBusiness("S9", "EUR",
+            { ...CHART, bank: [ "assets", "1111", { group_display_number: "2800" } ] }), await setupBusiness("A9") ];
+        await consolidate(parent, subsidiary, { valid_from: "2025-03-01", valid_to: "2025-09-30" });
+        await consolidate(parent, associate, { method: "equity", share: 25 });
+        for(let business of [ parent, subsidiary, associate ])
+            for(let day of [ "2024-12-31", "2025-02-01", "2025-03-01", "2025-09-30", "2025-10-01", "2026-01-01" ])
+                await business.post(day, { bank: 10, revenue: -10 });
+        await parent.post("2025-05-01", { bank: 5, revenue: -5 }, LEDGER);
+        await parent.post("2025-05-01", { bank: 7, revenue: -7 }, "Other");
+        await parent.post("2025-05-01", { bank: 9, revenue: -9 }, LEDGER, false);
+
+        const query = "?from=2025-01-01&until=2025-12-31";
+        const ledger = (more, as) => api("GET", `/api/v1/businesses/${parent.id}/consolidated-ledger/${LEDGER}${query}${more}`, undefined, as);
+        const res = await balances(parent, query);
+        for(let [ number, type ] of [ [ "2800", "assets" ], [ "4000", "revenues" ] ])
+        {
+            const { status, body } = await ledger(`&display_number=${number}&type=${type}`);
+            assert.equal(status, 200, JSON.stringify(body));
+            assert.equal(body.total, 7);
+            assert.equal(amount(body.data.reduce((sum, entry) => sum + amount(entry.amount), 0)), amount(row(res, number).balance));
+            assert.deepEqual([ ...new Set(body.data.map(entry => entry.business)) ].toSorted(), [ parent.id, subsidiary.id ].toSorted());
+        }
+
+        assert.equal((await ledger("&display_number=1111")).body.total, 0);
+        assert.equal((await ledger("&limit=2")).body.data.length, 2);
+        assert.equal((await ledger("", "limited")).status, 403);
+        assert.equal((await api("GET", `/api/v1/businesses/${parent.id}/consolidated-ledger/Unknown`)).status, 404);
+    });
+
     test("warns about drafts and conflicting account types, refuses other currencies", async () =>
     {
         const parent = await setupBusiness("P4"), subsidiary = await setupBusiness("S4", "EUR", { ...CHART, bank: [ "liabilities", "2800" ] });
@@ -227,7 +258,9 @@ describe("consolidations", () =>
         assert.equal((await consolidate(a, b)).status, 200);
         assert.equal((await consolidate(b, c)).status, 200);
         assert.equal((await consolidate(a, b, { valid_from: "2026-01-01" })).status, 400);
+        assert.equal((await consolidate(a, b, { valid_from: "2026-01-01" })).body.code, "overlapping.open-ended");
         assert.equal((await consolidate(c, a)).status, 400);
+        assert.equal((await consolidate(c, a)).body.code, "circular");
         assert.equal((await consolidate(a, a)).status, 400);
         assert.equal((await consolidate(a, c, { share: 0 })).status, 400);
         assert.equal((await consolidate(a, c, { share: 101 })).status, 400);
@@ -252,7 +285,9 @@ describe("consolidations", () =>
         assert.equal((await patch({ valid_to: "2025-12-30" })).status, 403);
         assert.equal((await patch({ subsidiary: another.id })).status, 400);
         assert.equal((await api("DELETE", `/api/v1/consolidations/${_id}?force=true`)).status, 403);
-        assert.equal((await consolidate(parent, another, { valid_from: "2025-12-31" })).status, 403);
+        const refused = await consolidate(parent, another, { valid_from: "2025-12-31" });
+        assert.equal(refused.status, 403);
+        assert.deepEqual([ refused.body.code, refused.body.alternate_ledger, refused.body.locked_until ], [ "period-locked", LEDGER, "2025-12-31" ]);
 
         assert.equal((await patch({ valid_to: "2025-12-31" })).status, 200);
         assert.equal((await consolidate(parent, subsidiary, { share: 90, valid_from: "2026-01-01" })).status, 200);

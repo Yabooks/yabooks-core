@@ -5,12 +5,11 @@ Select the parent business, open **Balances** and switch the field **Ledger** to
 
 For each account you see
 
-*  the balance **per business**,
 *  the **total** of these balances,
 *  the **consolidation**, i.e. everything recorded in the consolidation ledger, and
 *  the resulting balance of the **group**.
 
-Debit balances are positive, credit balances are negative. The balances are calculated anew each time. Balance sheet accounts show the balance at the end of the period, revenue and expense accounts only show the movements within the period.
+Click 📋 to open the transactions of an account in the selected period across all businesses included. Assets and expenses are positive if they have a debit balance; equity, liabilities and revenues are positive if they have a credit balance. The balances are calculated anew each time. Balance sheet accounts show the balance at the end of the period, revenue and expense accounts only show the movements within the period.
 
 ## The Consolidation Ledger
 Consolidation entries are recorded in an *alternate ledger*, for example `Group`, so that the financial statements of the single business remain unchanged.
@@ -44,7 +43,7 @@ With the field **Ledger** in the balances you can switch, for the same period, b
 ## Adding a Subsidiary
 Click **add subsidiary** and enter the following:
 
-*  **Consolidation ledger**: name of the alternate ledger. A business may have several consolidation ledgers, e.g. for different accounting standards.
+*  **Consolidation ledger**: the alternate ledger in which consolidation entries are recorded. Choose an existing one or **New ledger...** It cannot be changed afterwards. A business may have several consolidation ledgers, e.g. for different accounting standards.
 *  **Owner** and **subsidiary**: first search for the organization that owns the business.
 *  **Method**
    *  *Full consolidation*: 100 % of the balances are included. Record minority interests in the consolidation ledger.
@@ -101,6 +100,7 @@ To lock it again afterwards, lock the consolidation ledger once more with the sa
 To add a subsidiary retroactively, unlock the consolidation ledger first.
 
 ## Error Messages and Limitations
-*  **permission denied**: you need permission to read the general ledger of *all* businesses included. Partial sums are not shown.
+*  **permission to read the general ledger**: you need permission to read the general ledger of *all* businesses included. Partial sums are not shown.
 *  **different currencies**: all businesses included currently have to use the same currency.
-*  **consolidated more than once**: a business is included directly as well as by another subsidiary. Remove one of the entries.
+*  **included more than once**: a business is included directly as well as by another subsidiary. Remove one of the entries.
+*  **ledger is locked**: the consolidation of a locked period cannot be changed. Unlock the consolidation ledger first.

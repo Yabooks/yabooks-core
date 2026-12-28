@@ -94,6 +94,10 @@ let app = Vue.createApp(
         selectTab(tab)
         {
             this.tab = tab;
+
+            // on smaller screens the tabs are below the preview, so the selected one is brought into view
+            if(matchMedia("(max-width: 1499px)").matches)
+                this.$nextTick(() => document.querySelector("#tabs")?.scrollIntoView({ behavior: "smooth" }));
         },
 
         async save()

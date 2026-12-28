@@ -25,7 +25,7 @@ const LedgerSelect = Vue.defineComponent( // eslint-disable-line no-unused-vars
                 </optgroup>
                 <optgroup :label="$filters.translate('balances.ledger.consolidated')">
                     <option v-for="name in consolidatedLedgers" :key="name" :value="key(true, name)">
-                        {{ $filters.translate("balances.ledger.consolidated") }}: {{ name }}
+                        {{ $filters.translate("balances.ledger.consolidated") }}<template v-if="consolidatedLedgers.length > 1">: {{ name }}</template>
                     </option>
                     <option v-if="!consolidatedLedgers.length" :value="key(true, null)">{{ $filters.translate("balances.ledger.set-up") }}</option>
                 </optgroup>

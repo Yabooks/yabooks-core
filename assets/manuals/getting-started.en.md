@@ -24,8 +24,8 @@ The bar at the top of the window is always visible:
 | **Home** | Returns to the home screen with all features. |
 | **Help** | Opens this help. |
 | **Logout** | Signs you out on this device. To sign out on all other devices, use your [profile](#your-profile). |
-| **Notifications** | Opens your notifications. The orange badge counts the unread ones. |
-| **Business logo** (top right) | The selected business. Hover over it to see its name; click it to open **People**. |
+| **Notifications** | Opens your notifications. The orange badge counts the unread ones. On phones, 🔔 is shown instead. |
+| **Business logo** (top right) | The selected business. Hover over it to see its name; click it to open its [settings](people.en#businesses). |
 | **Profile picture** (top right) | Opens [your profile](#your-profile). |
 
 When the selected business changes, its logo briefly pulses and a sound plays so that you do not accidentally work on the wrong business.
@@ -68,7 +68,7 @@ New notifications also appear as system notifications of your operating system i
 
 * Click the dot on the left to mark a notification as read or unread.
 * Click **open** to go to the related page, e.g. a document.
-* Click 🗑️ to delete a notification. Tasks (🤹) cannot be deleted; they are completed by the app that created them.
+* Click 🗑️ to delete a notification. Tasks (🤹) cannot be deleted; they disappear once they are completed. Administrators, for example, receive a task when an app wants to [change its start command](apps.en#approving-start-commands).
 * Press <kbd>Esc</kbd> or click ✖ to close the notification center.
 
 ## Your Profile
