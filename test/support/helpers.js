@@ -29,6 +29,31 @@ const ok = async (method, path, body) =>
     return res.body;
 };
 
+// sends a request with any token; resolves to { status, headers, body } with the parsed JSON body
+const request = async (token, method, path, body, type = "application/json") =>
+{
+    const res = await fetch(process.env.YABOOKS_TEST_URL + path, { method,
+        headers: { "content-type": type, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+        body: body === undefined || type !== "application/json" ? body : JSON.stringify(body) });
+    const text = await res.text();
+
+    let json = text;
+    try { json = JSON.parse(text); }
+    catch(x) { /* not JSON */ }
+
+    return { status: res.status, headers: res.headers, body: json };
+};
+
+// creates a user with the given exceptions ([ scope, object, action, effect ]) and roles, and signs it in
+const createUser = async (exceptions = [], roles = []) =>
+{
+    const email = `user-${unique()}@yabooks.test`, password = "yabooks-test-user";
+    const { _id } = await ok("POST", "/api/v1/users", { email, password });
+    await ok("PUT", `/api/v1/users/${_id}/access`, { roles,
+        exceptions: exceptions.map(([ scope, object, action, effect = "allow" ]) => ({ scope, object, action, effect })) });
+    return { id: _id, email, password, token: (await request(null, "POST", "/api/v1/session", { email, password })).body.user_token };
+};
+
 // amounts are stored as Decimal128 and returned as numbers, strings or { $numberDecimal }; compared in cents to avoid float issues
 const cents = (amount) => amount === null || amount === undefined ? amount : Math.round(parseFloat(amount?.$numberDecimal ?? amount) * 100);
 
@@ -75,4 +100,4 @@ const setupBusiness = async (name = "Test business") =>
 // balances of an endpoint like general-ledger-balances as { display_number: cents }, or another field than balance
 const byNumber = (rows, field = "balance") => Object.fromEntries(rows.map(row => [ row.display_number, cents(row[field]) ]));
 
-module.exports = { api, ok, cents, unique, setupBusiness, byNumber };
+module.exports = { api, ok, request, createUser, cents, unique, setupBusiness, byNumber };

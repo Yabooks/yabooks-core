@@ -29,11 +29,20 @@ const isSecondaryInstance = () => isEnabled(process.env.is_secondary_instance);
 // secret for signing session tokens; a random one invalidates all sessions on every restart and cannot be shared by
 // several instances, so it should be configured
 const configuredSecret = process.env.JWT_SECRET || process.env.secret;
+
+// everybody knows the example of the documentation, and could sign in as anyone if it was used
+if(configuredSecret === "change-this-to-a-long-random-string")
+    throw new Error("JWT_SECRET is still the example of the documentation, set it to a random value, e.g. by: openssl rand -hex 32");
+
 const jwtSecret = configuredSecret || crypto.randomBytes(32);
 
 if(!configuredSecret)
     process.nextTick(() => require("./logger.js").Logger.log("warn",
         "no JWT_SECRET configured, using a random one: sessions will not survive a restart and cannot be shared between instances"));
+
+else if(configuredSecret.length < 32)
+    process.nextTick(() => require("./logger.js").Logger.log("warn",
+        "JWT_SECRET is shorter than 32 characters and might be guessed, consider a longer random one"));
 
 // tokens apps use to authenticate towards each other must not be accepted as session tokens, so they use their own secret
 const appToAppTokenSecret = crypto.createHmac("sha256", jwtSecret).update("yabooks app-to-app tokens").digest();

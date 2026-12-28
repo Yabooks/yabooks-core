@@ -127,9 +127,9 @@ async function isRequestedByAdministrator(enforcer, req)
 /**
  * the permissions a role assignment grants, as [ { scope, object, action } ] in the scopes they apply to: roles assigned
  * for everything ("*") grant system areas and business areas of all businesses, roles assigned for businesses grant
- * business areas of these businesses only
+ * business areas of these businesses only; with effect "deny", the permissions the assignment takes away
  */
-async function roleGrants(enforcer, catalog, role_id, scope)
+async function roleGrants(enforcer, catalog, role_id, scope, ofEffect = "allow")
 {
     const { subjectOfRole } = require("./casbin.js");
     const grants = [];
@@ -137,7 +137,7 @@ async function roleGrants(enforcer, catalog, role_id, scope)
     for(let [ , , object, action, effect ] of await enforcer.getFilteredPolicy(0, subjectOfRole(role_id)))
     {
         const entry = catalog.find(entry => entry.object === object);
-        if(effect !== "allow" || !entry)
+        if(effect !== ofEffect || !entry)
             continue;
 
         if(entry.scope === "system" && scope === "*")
@@ -147,6 +147,26 @@ async function roleGrants(enforcer, catalog, role_id, scope)
     }
 
     return grants;
+}
+
+// scopes of single businesses that rules of the given subjects mention; permissions in there may differ from the ones held
+// for all businesses, e.g. because of a denial
+async function businessScopesOf(enforcer, subjects)
+{
+    const scopes = [];
+    for(let subject of [ "*", ...subjects ])
+        scopes.push(...(await enforcer.getFilteredPolicy(0, subject)).map(([ , scope ]) => scope),
+            ...(await enforcer.getFilteredGroupingPolicy(0, subject)).map(([ , , scope ]) => scope));
+    return [ ...new Set(scopes) ].filter(scope => /^business::[0-9a-f]{24}$/.test(scope));
+}
+
+// whether one of the subjects holds a permission
+async function holdsPermission(enforcer, subjects, { scope, object, action })
+{
+    for(let subject of subjects)
+        if(await enforcer.enforce(subject, scope, object, action))
+            return true;
+    return false;
 }
 
 /**
@@ -161,15 +181,33 @@ async function assertMayGrant(enforcer, req, grants)
         if(await enforcer.isAdministrator(requester))
             return;
 
-    for(let { scope, object, action } of grants)
-    {
-        let holds = false;
-        for(let requester of requesters)
-            holds ||= await enforcer.enforce(requester, scope, object, action);
+    // who is denied something for a single business does not hold it for all businesses
+    const businessScopes = await businessScopesOf(enforcer, requesters);
 
-        if(!holds)
-            throw Object.assign(new Error(`permissions can only be granted by someone holding them: ${action} ${object} (${scope})`), { statusCode: 403 });
-    }
+    for(let grant of grants)
+        for(let scope of grant.scope === "business::*" ? [ grant.scope, ...businessScopes ] : [ grant.scope ])
+            if(!await holdsPermission(enforcer, requesters, { ...grant, scope }))
+                throw Object.assign(new Error(`permissions can only be granted by someone holding them: ${grant.action} ${grant.object} (${scope})`), { statusCode: 403 });
+}
+
+/** whether the requester holds all permissions of the given subject, i.e. gains nothing by acting as that subject */
+async function holdsPermissionsOf(enforcer, req, subject)
+{
+    if(await isRequestedByAdministrator(enforcer, req))
+        return true;
+    if(await enforcer.isAdministrator(subject))
+        return false;
+
+    const requesters = await enforcer.subjectsOf(req);
+    const businessScopes = [ "business::*", ...await businessScopesOf(enforcer, [ ...requesters, subject ]) ];
+
+    for(let { scope: kind, object, actions } of await getCatalog())
+        for(let scope of kind === "system" ? [ "system" ] : businessScopes)
+            for(let action of actions)
+                if(await enforcer.enforce(subject, scope, object, action) && !await holdsPermission(enforcer, requesters, { scope, object, action }))
+                    return false;
+
+    return true;
 }
 
 /**
@@ -204,4 +242,4 @@ async function roleAssignmentRule(enforcer, req, subject, { role, scope = "busin
     return [ subject, subjectOfRole(role), scope ];
 }
 
-module.exports = { coreCatalog, getCatalog, validatePolicy, evaluate, appObject, activeAdministrators, isRequestedByAdministrator, hasOtherActiveAdministrator, roleScopeRegex, roleAssignmentRule, roleGrants, assertMayGrant };
+module.exports = { coreCatalog, getCatalog, validatePolicy, evaluate, appObject, activeAdministrators, isRequestedByAdministrator, hasOtherActiveAdministrator, roleScopeRegex, roleAssignmentRule, roleGrants, assertMayGrant, holdsPermissionsOf };

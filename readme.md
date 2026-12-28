@@ -32,6 +32,7 @@ HOST=
 MONGODB_URI=mongodb://localhost:27017/yabooks
 
 # Secret used to sign/verify JWTs; without it, a random one is used and everybody is signed out on every restart
+# Has to be replaced by a random value, e.g. created by `openssl rand -hex 32`; the server refuses to start with the example
 JWT_SECRET=change-this-to-a-long-random-string
 
 # Optional: public url the server is reached at, e.g. https://books.example.com; required behind a reverse proxy that
@@ -125,6 +126,9 @@ docker run -d \
 
 The volumes keep the files of documents (`/app/data`) and installed apps (`/app/installed_apps`). Without them, these are
 lost once the container is replaced, e.g. by an update.
+
+Replace the value of `JWT_SECRET` by a random one, e.g. created by `openssl rand -hex 32`; the server refuses to start with
+the example shown here and below.
 
 ### Option B: Docker Compose (app + MongoDB together)
 

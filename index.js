@@ -132,7 +132,7 @@ app.use("/api/doc", swaggerUi.serve, swaggerUi.setup(swaggerDoc));
 app.use("/api/*", async (req, res, next) =>
 {
     const { Logger } = require("./services/logger.js");
-    res.on("finish", () => Logger.finalizeApiCall(req).catch(x => Logger.log("error", "could not finalize api request log", x?.message || x)));
+    res.on("close", () => Logger.finalizeApiCall(req).catch(x => Logger.log("error", "could not finalize api request log", x?.message || x)));
 
     try { await Logger.logApiCall(req); }
     catch(x) { Logger.log("error", "could not log api request", x?.message || x); }
@@ -266,7 +266,10 @@ app.use(async (err, req, res, _) =>
     }
 
     if(statusCode === 500)
-        require("./services/logger.js").Logger.log("error", req.url, err?.message || err);
+    {
+        const { Logger, redactUrl } = require("./services/logger.js");
+        Logger.log("error", redactUrl(req.url), err?.message || err);
+    }
 
     res.status(statusCode).json({ error: err?.message ?? err ?? "unknown error", ...err?.info });
 });

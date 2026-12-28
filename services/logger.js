@@ -2,6 +2,17 @@ const { ApiRequestLog, SystemLogEntry } = require("../models/log.js"), { Setting
 
 const API_REQUEST_LOG_MIN_RETENTION_DAYS = 400;
 
+// requests that are not authenticated do not count for the pricing, and anybody can send any number of them
+const UNAUTHENTICATED_REQUEST_LOG_RETENTION_DAYS = 7;
+
+const expiryIn = (days) => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+
+/** url without the credentials contained in its parameters or path, so that they do not show up in logs */
+const redactUrl = (url) => String(url)
+    .replace(/([?&](?:token|code|context_token|access_token|authenticator_token|secret|client_secret|password)=)[^&#]*/gi, "$1[redacted]")
+    .replace(/(\/verify-token\/)[^/?#]+/gi, "$1[redacted]")
+    .replace(/(\/session-handoff\/)[^/?#]+/gi, "$1[redacted]");
+
 const Logger = (
 {
     // writes a single log line of the core to stdout and the system log
@@ -29,13 +40,10 @@ const Logger = (
     // the request has been authenticated and answered, so that every request under /api is logged, even rejected ones
     logApiCall: async (req) =>
     {
-        // api requests are kept at least for a bit more than a year, as they are the basis of fair use pricing
-        const retentionDays = Math.max(Settings.get("log_retention_days"), API_REQUEST_LOG_MIN_RETENTION_DAYS);
-
         let entry = new ApiRequestLog({
             method: req.method,
-            path: `${req.protocol}://${req.get("host")}${req.originalUrl}`,
-            expires_at: new Date(Date.now() + retentionDays * 24 * 60 * 60 * 1000)
+            path: redactUrl(`${req.protocol}://${req.get("host")}${req.originalUrl}`),
+            expires_at: expiryIn(Math.min(Settings.get("log_retention_days"), UNAUTHENTICATED_REQUEST_LOG_RETENTION_DAYS))
         });
         await entry.save();
         req._apiRequestLogId = entry._id;
@@ -46,12 +54,17 @@ const Logger = (
         if(!req._apiRequestLogId)
             return;
 
+        // authenticated requests are kept at least for a bit more than a year, as they are the basis of fair use pricing
+        const authenticated = req.auth?.session_id || req.auth?.app_id;
+        const retentionDays = Math.max(Settings.get("log_retention_days"), API_REQUEST_LOG_MIN_RETENTION_DAYS);
+
         await ApiRequestLog.updateOne({ _id: req._apiRequestLogId }, {
             session_id: req.auth?.session_id,
             app_id: req.auth?.app_id,
+            ...(authenticated ? { expires_at: expiryIn(retentionDays) } : {}),
             computingEnd: new Date()
         });
     }
 });
 
-module.exports = { Logger };
+module.exports = { Logger, redactUrl };

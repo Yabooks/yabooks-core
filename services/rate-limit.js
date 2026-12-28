@@ -32,11 +32,32 @@ function createFailureLimiter(maxFailures, windowMs)
             return entry && entry.count >= maxFailures ? Math.ceil((entry.resetAt - Date.now()) / 1000) : 0;
         },
 
+        /**
+         * counts an attempt as failed before it is even checked, so that parallel attempts cannot exceed the limit; it has
+         * to be taken back by release() or reset() if it turns out not to be a failure
+         * @returns {number} seconds until the key may try again if the attempt is not allowed, or 0
+         */
+        attempt(key)
+        {
+            const seconds = this.blockedFor(key);
+            if(!seconds)
+                this.fail(key);
+            return seconds;
+        },
+
         fail(key)
         {
             const entry = entryOf(key) ?? { count: 0, resetAt: Date.now() + windowMs };
             entry.count++;
             failures.set(key, entry);
+        },
+
+        /** takes back a single attempt that was not a failure */
+        release(key)
+        {
+            const entry = entryOf(key);
+            if(entry && --entry.count <= 0)
+                failures.delete(key);
         },
 
         reset(key)

@@ -42,13 +42,13 @@ const ApiRequestLog = mongoose.model("ApiRequestLog", (function()
     return schema;
 })());
 
-// counts logged api requests in the specified time period in units of 100,000 requests ("lakh")
+// counts logged and authenticated api requests in the specified time period in units of 100,000 requests ("lakh")
 ApiRequestLog.countFairUse = async function(from = new Date(2023, 0, 1), thru = new Date())
 {
     return (1 / 100000) * await ApiRequestLog.countDocuments({ _id: {
         $gte: new mongoose.Types.ObjectId(Math.floor(new Date(from) / 1000).toString(16) + "0000000000000000"),
         $lte: new mongoose.Types.ObjectId(Math.floor(new Date(thru) / 1000).toString(16) + "ffffffffffffffff")
-    } });
+    }, $or: [ { session_id: { $ne: null } }, { app_id: { $ne: null } } ] });
 };
 
 // system log schema, persisting every line written by the logger (see services/logger.js), from the core and from apps

@@ -1,6 +1,7 @@
 const { sendPicture } = require("../services/files.js");
 const { User, Session } = require("../models/user.js"), bcrypt = require("bcrypt");
-const { subjectOfUser } = require("../services/casbin.js"), { hasOtherActiveAdministrator, isRequestedByAdministrator } = require("../services/permissions.js");
+const { subjectOfUser } = require("../services/casbin.js"), { hasOtherActiveAdministrator, isRequestedByAdministrator, holdsPermissionsOf } = require("../services/permissions.js");
+const { createFailureLimiter } = require("../services/rate-limit.js");
 
 // fields that are never sent to clients
 const secretFields = [ "-password_hash", "-authenticator_key", "-external_auth_info" ];
@@ -10,6 +11,10 @@ const ownFields = [ "preferred_language" ];
 const adminFields = [ "email", "preferred_language", "individual" ];
 
 const minPasswordLength = 8;
+
+// wrong current passwords and authenticator codes allowed per user within 15 minutes, as e.g. a stolen session must not
+// suffice to guess them
+const failuresPerUser = createFailureLimiter(10, 15 * 60 * 1000);
 
 module.exports = function(api)
 {
@@ -22,6 +27,29 @@ module.exports = function(api)
             return;
 
         res.status(403).send({ error: "permission denied", details: "only administrators may manage administrators" });
+        throw "handled";
+    };
+
+    // whoever sets the password, email address or second factor of a user can sign in as that user, and must therefore hold
+    // all permissions of that user
+    const requireMayTakeOver = async (req, res, _id) =>
+    {
+        await requireMayManage(req, res, _id);
+        if(await holdsPermissionsOf(req.permissions, req, subjectOfUser(_id)))
+            return;
+
+        res.status(403).send({ error: "permission denied", details: "the sign-in of a user can only be changed by someone holding all permissions of that user" });
+        throw "handled";
+    };
+
+    // responds with 429 and throws if there were too many failures; otherwise the attempt counts as failed until it is reset
+    const countAttempt = (res, key) =>
+    {
+        const blockedFor = failuresPerUser.attempt(key);
+        if(!blockedFor)
+            return;
+
+        res.status(429).set("Retry-After", String(blockedFor)).send({ error: "too many requests", details: "too many failed attempts, try again later" });
         throw "handled";
     };
 
@@ -326,7 +354,7 @@ module.exports = function(api)
             const fields = isOwn && !await req.permissions.isAllowed(req, "write", "users") ? ownFields : adminFields;
 
             if(!isOwn)
-                await requireMayManage(req, res, _id);
+                await (req.body?.email !== undefined ? requireMayTakeOver : requireMayManage)(req, res, _id);
 
             if(!_id || !await User.exists({ _id }))
                 return res.status(404).send({ error: "not found" });
@@ -389,7 +417,7 @@ module.exports = function(api)
         {
             const { _id, isOwn } = await resolve(req);
             if(!isOwn)
-                await requireMayManage(req, res, _id);
+                await requireMayTakeOver(req, res, _id);
 
             const user = _id && await User.findOne({ _id });
             if(!user)
@@ -400,8 +428,13 @@ module.exports = function(api)
             if(typeof password !== "string" || password.length < minPasswordLength)
                 return res.status(400).send({ error: "bad request", details: `password must have at least ${minPasswordLength} characters` });
 
-            if(isOwn && user.password_hash && !await user.verifyPassword(String(current_password ?? "")))
-                return res.status(401).send({ error: "unauthorized", details: "current password is incorrect" });
+            if(isOwn && user.password_hash)
+            {
+                countAttempt(res, `password|${user._id}`);
+                if(!await user.verifyPassword(String(current_password ?? "")))
+                    return res.status(401).send({ error: "unauthorized", details: "current password is incorrect" });
+                failuresPerUser.reset(`password|${user._id}`);
+            }
 
             user.password_hash = await bcrypt.hash(password, 10);
             await user.save();
@@ -608,7 +641,7 @@ module.exports = function(api)
         {
             const { _id, isOwn } = await resolve(req);
             if(!isOwn)
-                await requireMayManage(req, res, _id);
+                await requireMayTakeOver(req, res, _id);
 
             let user = _id && await User.findOne({ _id });
             if(!user)
@@ -631,9 +664,11 @@ module.exports = function(api)
                 return res.status(409).send({ error: "conflict", details: user.auth_type === "authenticator" ?
                     "the authenticator app is the only sign-in method and cannot be removed" : "no authenticator app configured" });
 
-            res.send({
-                success: await user.removeAuthenticator(req.query.token)
-            });
+            countAttempt(res, `mfa|${user._id}`);
+            const success = await user.removeAuthenticator(req.query.token);
+            if(success)
+                failuresPerUser.reset(`mfa|${user._id}`);
+            res.send({ success });
         }
         catch(x) { next(x) }
     });
