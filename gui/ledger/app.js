@@ -1,5 +1,9 @@
 /* global getSelectedBusinessId, loadTranslations, filters */
 
+// alternate ledger whose records are shown in addition to those of the default ledger, null for the default ledger only
+const shownLedger = new URLSearchParams(self.location.search).get("ledger");
+const ledgerParam = shownLedger ? `&ledger=${encodeURIComponent(shownLedger)}` : ""; // keeps it when following links
+
 let app = Vue.createApp(
 {
     data()
@@ -45,7 +49,9 @@ let app = Vue.createApp(
         async loadRecords()
         {
             let business = await getSelectedBusinessId();
-            let res = await axios.get(`/api/v1/businesses/${business}/general-ledger${self.location.search}`);
+            const params = new URLSearchParams(self.location.search);
+            params.delete("ledger"); // part of the path, all others are filters
+            let res = await axios.get(`/api/v1/businesses/${business}/general-ledger${shownLedger ? `/${encodeURIComponent(shownLedger)}` : ""}?${params}`);
             this.records = res.data.data;
         },
 
@@ -94,13 +100,16 @@ let app = Vue.createApp(
             this.accrual_accounts = accountsRes.data.data;
         },
 
-        // first day after the business' locked_until date, or null if not locked
-        firstUnlockedDay()
+        // first day after the lock of the record's ledger, or null if not locked; alternate ledgers without a lock of
+        // their own are locked together with the default ledger
+        firstUnlockedDay(record)
         {
-            if(!this.business?.locked_until)
+            const lock = record.alternate_ledger && this.business?.alternate_ledger_locks?.find(lock => lock.ledger === record.alternate_ledger);
+            const locked_until = lock ? lock.locked_until : this.business?.locked_until;
+            if(!locked_until)
                 return null;
 
-            const day = new Date(this.toDay(this.business.locked_until) + "T00:00:00Z");
+            const day = new Date(this.toDay(locked_until) + "T00:00:00Z");
             day.setUTCDate(day.getUTCDate() + 1);
             return day.toISOString().slice(0, 10);
         },
@@ -116,7 +125,7 @@ let app = Vue.createApp(
                 this.toDay(tx.posting_date) === this.toDay(record.posting_date) && (tx.alternate_ledger ?? null) === (record.alternate_ledger ?? null));
 
             // suggest the original posting date, but not a locked one
-            const min_date = this.firstUnlockedDay(), original = this.toDay(record.posting_date);
+            const min_date = this.firstUnlockedDay(record), original = this.toDay(record.posting_date);
             this.dialog = { type: "cancel", record, min_date, posting_date: min_date && min_date > original ? min_date : original,
                 more: others.length };
         },
@@ -129,7 +138,7 @@ let app = Vue.createApp(
             // suggest a period of twelve months, starting with the month of the posting
             const from = this.toDay(record.posting_date).slice(0, 7);
             this.dialog = { type: "accrue", record, from, to: this.addMonths(from, 11),
-                min_month: this.firstUnlockedDay()?.slice(0, 7), account: this.accrual_accounts[0]?._id };
+                min_month: this.firstUnlockedDay(record)?.slice(0, 7), account: this.accrual_accounts[0]?._id };
         },
 
         async openTransfer(record)
@@ -142,7 +151,7 @@ let app = Vue.createApp(
             this.transfer_accounts = accounts.filter(account => account._id !== record.account._id);
 
             // suggest today, but not a locked day
-            const min_date = this.firstUnlockedDay(), today = new Date().toLocaleDateString("sv"); // local "YYYY-MM-DD"
+            const min_date = this.firstUnlockedDay(record), today = new Date().toLocaleDateString("sv"); // local "YYYY-MM-DD"
             this.dialog = { type: "transfer", record, min_date, posting_date: min_date && min_date > today ? min_date : today,
                 account: null };
         },
@@ -236,7 +245,7 @@ let app = Vue.createApp(
 
         async goToAccount(id, business_partner_id = null)
         {
-            let url = `/ledger/?business=${await getSelectedBusinessId()}&account._id=${id}`;
+            let url = `/ledger/?business=${await getSelectedBusinessId()}&account._id=${id}${ledgerParam}`;
             if(business_partner_id)
                 url += `&business_partner._id=${business_partner_id}`;
             self.location = url;
@@ -244,7 +253,7 @@ let app = Vue.createApp(
 
         async goToDocument(id)
         {
-            self.location = `/ledger/?business=${await getSelectedBusinessId()}&document_id=${id}`;
+            self.location = `/ledger/?business=${await getSelectedBusinessId()}&document_id=${id}${ledgerParam}`;
         },
 
         // general ledger query for the ledger transactions connected to a record by a tag, or null if the tag is no link:
@@ -274,7 +283,7 @@ let app = Vue.createApp(
         {
             const q = this.getTagQuery(record, tag);
             if(q)
-                self.location = `/ledger/?business=${await getSelectedBusinessId()}&q=${encodeURIComponent(JSON.stringify(q))}`;
+                self.location = `/ledger/?business=${await getSelectedBusinessId()}&q=${encodeURIComponent(JSON.stringify(q))}${ledgerParam}`;
         },
 
         async goToAsset(id)

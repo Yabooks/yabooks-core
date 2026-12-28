@@ -46,8 +46,8 @@ const ApiRequestLog = mongoose.model("ApiRequestLog", (function()
 ApiRequestLog.countFairUse = async function(from = new Date(2023, 0, 1), thru = new Date())
 {
     return (1 / 100000) * await ApiRequestLog.countDocuments({ _id: {
-        $gte: mongoose.Types.ObjectId(Math.floor(new Date(from) / 1000).toString(16) + "0000000000000000"),
-        $lte: mongoose.Types.ObjectId(Math.floor(new Date(thru) / 1000).toString(16) + "ffffffffffffffff")
+        $gte: new mongoose.Types.ObjectId(Math.floor(new Date(from) / 1000).toString(16) + "0000000000000000"),
+        $lte: new mongoose.Types.ObjectId(Math.floor(new Date(thru) / 1000).toString(16) + "ffffffffffffffff")
     } });
 };
 

@@ -133,9 +133,8 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "documents", req.params.id, res);
 
             res.send(await req.paginatedAggregatePipelineWithFilters(Document, [
-                { $match: { business: new req.ObjectId(req.params.id) } },
-                { $project: { thumbnail: 0 } }
-            ]));
+                { $match: { business: new req.ObjectId(req.params.id) } }
+            ], { hiddenFields: [ "thumbnail" ] })); // not by a $project, which would prevent sorting by an index
         }
         catch(x) { next(x) }
     });
@@ -208,7 +207,7 @@ module.exports = function(api)
      *     summary: Create a document for a business
      *     description: >-
      *       Creates the document's metadata and ledger records; upload its binary content via PUT /api/v1/documents/{id}/binary. Triggers the document.created webhook.
-     *       A document holding ledger transactions of a locked period (posting date on or before the business' locked_until) cannot be created as posted.
+     *       A document holding ledger transactions of a locked period (posting date on or before the business' locked_until, or the lock of the alternate ledger) cannot be created as posted.
      *     tags:
      *       - documents
      *     parameters:
@@ -312,7 +311,7 @@ module.exports = function(api)
      *     description: >-
      *       Sets the given fields (validated, e.g. debit and credit have to be balanced per posting date once posted). Triggers the document.updated webhook.
      *       Period lock: the GL signature of a posted document (sum of amounts per posting date, account and ledger) cannot be changed for the locked period
-     *       (posting dates on or before the business' locked_until), and a posted document holding ledger transactions of the locked period cannot be
+     *       (posting dates on or before the business' locked_until, or the lock of the alternate ledger), and a posted document holding ledger transactions of the locked period cannot be
      *       marked as unposted (nor an unposted one as posted). Posted documents only accept posted, business and ledger_transactions as a whole.
      *     tags:
      *       - documents
@@ -1122,7 +1121,7 @@ module.exports = function(api)
      *     summary: Delete a document
      *     description: >-
      *       Archives the current version of the binary content, then deletes the document. Triggers the document.deleted webhook.
-     *       A posted document holding ledger transactions of a locked period (posting date on or before the business' locked_until) cannot be deleted.
+     *       A posted document holding ledger transactions of a locked period (posting date on or before the business' locked_until, or the lock of the alternate ledger) cannot be deleted.
      *     tags:
      *       - documents
      *     parameters:
@@ -1349,7 +1348,7 @@ module.exports = function(api)
                     owned_by: req.auth.app_id
                 };
 
-                doc = await Document.findOneAndUpdate(criteria, criteria, { upsert: true, new: true });
+                doc = await Document.findOneAndUpdate(criteria, criteria, { upsert: true, returnDocument: "after" });
                 req.params.id = doc._id;
             }
 
@@ -1439,7 +1438,7 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
             let links = await DocumentLink.find({ $or: [ { from: req.params.id }, { to: req.params.id } ] })
-                .sort({ createdAt: 1 })
+                .sort({ createdAt: 1, _id: 1 })
                 .populate("from", linkedDocumentFields)
                 .populate("to", linkedDocumentFields)
                 .lean();
@@ -1591,7 +1590,7 @@ module.exports = function(api)
                     pipeline: [ { $match: { $expr: { $eq: [ "$_id", "$$from" ] } } }, { $project: { business: 1 } } ] } },
                 { $match: { "from_document.business": new req.ObjectId(req.params.id) } },
                 { $group: { _id: { type: "$type", icon: "$icon" }, count: { $sum: 1 } } },
-                { $sort: { count: -1 } },
+                { $sort: { count: -1, _id: 1 } },
                 { $group: { _id: "$_id.type", count: { $sum: "$count" }, icons: { $push: "$_id.icon" } } },
                 { $sort: { count: -1, _id: 1 } }
             ]);

@@ -176,7 +176,7 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "write", "jobs", null, res);
 
             let job = await QueueJob.findOneAndUpdate({ _id: req.params.id, status: { $in: [ "failed", "cancelled" ] } },
-                { $set: { status: "queued", retries: 0, queued_at: new Date() }, $unset: { finished_at: true } }, { new: true });
+                { $set: { status: "queued", retries: 0, queued_at: new Date() }, $unset: { finished_at: true } }, { returnDocument: "after" });
 
             if(!job)
                 return res.status(409).json({ error: "only failed or cancelled jobs can be retried" });

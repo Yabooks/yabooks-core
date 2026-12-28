@@ -1,4 +1,5 @@
-// Protects the ledger of locked periods (business.locked_until: posting dates up to and including that day are locked):
+// Protects the ledger of locked periods (business.locked_until: posting dates up to and including that day are locked;
+// alternate ledgers may have a lock of their own in business.alternate_ledger_locks, otherwise business.locked_until applies):
 // - a posted document may only be altered if its GL signature for the locked period stays the same
 // - a posted document holding ledger transactions from a locked period may neither be marked as unposted nor deleted
 // - a document holding ledger transactions from a locked period may not be inserted or marked as posted
@@ -15,6 +16,23 @@ const toDay = (date) =>
         date = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(date) || date.length <= 10 ? date : date + "Z");
 
     return isNaN(date) ? null : date.toISOString().slice(0, 10);
+};
+
+// locks of a business as { default: day or null, ledgers: Map of alternate ledger -> day or null }
+const locksOf = (business) => (
+{
+    default: toDay(business?.locked_until),
+    ledgers: new Map((business?.alternate_ledger_locks ?? []).map(lock => [ lock.ledger, toDay(lock.locked_until) ]))
+});
+
+// day until which a ledger is locked ("YYYY-MM-DD") or null; the default ledger if no alternate ledger is given; an alternate
+// ledger listed with an empty date is explicitly open; a plain day (or null) as locks applies to all ledgers
+const lockedUntilOf = (locks, alternate_ledger = null) =>
+{
+    if(!locks || typeof locks === "string")
+        return locks || null;
+
+    return alternate_ledger && locks.ledgers.has(alternate_ledger) ? locks.ledgers.get(alternate_ledger) : locks.default;
 };
 
 const toCents = (amount) => Math.round(parseFloat(amount?.$numberDecimal ?? amount?.toString() ?? "0") * 100);
@@ -49,39 +67,51 @@ class PeriodLockError extends Error
     }
 }
 
-// whether a (posted or unposted) document state holds ledger transactions posted on or before lockedUntil
-const holdsLockedTransactions = (state, lockedUntil) =>
-    !!lockedUntil && (state?.ledger_transactions ?? []).some(tx => { const day = toDay(tx.posting_date); return !day || day <= lockedUntil; });
+// day until which the ledger of the first ledger transaction posted within a locked period is locked, or null if a (posted
+// or unposted) document state holds no such ledger transactions
+const findViolatedLock = (state, locks) =>
+{
+    for(let tx of state?.ledger_transactions ?? [])
+    {
+        const day = toDay(tx.posting_date), lockedUntil = lockedUntilOf(locks, tx.alternate_ledger);
+        if(lockedUntil && (!day || day <= lockedUntil))
+            return lockedUntil;
+    }
+
+    return null;
+};
+
+const holdsLockedTransactions = (state, locks) => findViolatedLock(state, locks) !== null;
 
 // throws a PeriodLockError if changing a document from state `before` to state `after` violates the period lock;
 // states are { business, posted, ledger_transactions } or null (document does not exist before / after the change);
-// getLockedUntil(business) resolves to the business' locked_until day ("YYYY-MM-DD") or null
-const assertChangeAllowed = async (before, after, getLockedUntil) =>
+// getLocks(business) resolves to the locks of the business (see locksOf), or a single day ("YYYY-MM-DD") or null for all ledgers
+const assertChangeAllowed = async (before, after, getLocks) =>
 {
-    const beforeLock = before?.business ? await getLockedUntil(before.business) : null;
-    const afterLock = after?.business ? await getLockedUntil(after.business) : null;
+    const locks = before?.business ? await getLocks(before.business) : null;
+    const locksAfter = after?.business ? await getLocks(after.business) : null;
 
-    const beforeLocked = !!before?.posted && holdsLockedTransactions(before, beforeLock);
-    const afterLocked = !!after?.posted && holdsLockedTransactions(after, afterLock);
+    const beforeLocked = before?.posted ? findViolatedLock(before, locks) : null;
+    const afterLocked = after?.posted ? findViolatedLock(after, locksAfter) : null;
 
     if(!after)
     {
         if(beforeLocked)
-            throw new PeriodLockError(`a posted document holding ledger transactions of a locked period (until ${beforeLock}) cannot be deleted`);
+            throw new PeriodLockError(`a posted document holding ledger transactions of a locked period (until ${beforeLocked}) cannot be deleted`);
         return;
     }
 
     if(!before || !before.posted)
     {
         if(afterLocked)
-            throw new PeriodLockError(`a document holding ledger transactions of a locked period (until ${afterLock}) cannot be ${before ? "marked as posted" : "inserted as posted"}`);
+            throw new PeriodLockError(`a document holding ledger transactions of a locked period (until ${afterLocked}) cannot be ${before ? "marked as posted" : "inserted as posted"}`);
         return;
     }
 
     if(!after.posted)
     {
         if(beforeLocked)
-            throw new PeriodLockError(`a posted document holding ledger transactions of a locked period (until ${beforeLock}) cannot be marked as unposted`);
+            throw new PeriodLockError(`a posted document holding ledger transactions of a locked period (until ${beforeLocked}) cannot be marked as unposted`);
         return;
     }
 
@@ -93,17 +123,18 @@ const assertChangeAllowed = async (before, after, getLockedUntil) =>
     }
 
     // both posted within the same business: the GL signature of the locked period must not change
-    if(!beforeLock)
-        return;
-
-    const lockedPart = (signature) => new Map([ ...signature ].filter(([ key ]) => { const day = key.split("|")[0]; return !day || day <= beforeLock; }));
+    const lockedPart = (signature) => new Map([ ...signature ].filter(([ key ]) =>
+    {
+        const [ day, _account, ...ledger ] = key.split("|"), lockedUntil = lockedUntilOf(locks, ledger.join("|"));
+        return lockedUntil && (!day || day <= lockedUntil);
+    }));
     const b = lockedPart(glSignature(before.ledger_transactions)), a = lockedPart(glSignature(after.ledger_transactions));
 
     const removed = [ ...b ].filter(([ key, cents ]) => a.get(key) !== cents).map(([ key, cents ]) => formatEntry(key, cents));
     const added = [ ...a ].filter(([ key, cents ]) => b.get(key) !== cents).map(([ key, cents ]) => formatEntry(key, cents));
 
     if(removed.length || added.length)
-        throw new PeriodLockError(`the GL signature of a posted document cannot be changed for a locked period (until ${beforeLock}):` +
+        throw new PeriodLockError(`the GL signature of a posted document cannot be changed for a locked period:` +
             (removed.length ? ` removed ${removed.join(", ")}` : "") + (added.length ? ` added ${added.join(", ")}` : ""));
 };
 
@@ -124,4 +155,4 @@ const classifyPath = (path) =>
     return !field || GL_FIELDS.includes(field) ? "partial" : null;
 };
 
-module.exports = { toDay, glSignature, holdsLockedTransactions, assertChangeAllowed, classifyPath, PeriodLockError };
+module.exports = { toDay, locksOf, lockedUntilOf, glSignature, holdsLockedTransactions, assertChangeAllowed, classifyPath, PeriodLockError };

@@ -180,9 +180,9 @@ module.exports = function(api)
     {
         try
         {
-            let query = App.find({}, [ "id", "bundle_id", "name", "translated_names", "description", "icon", "link", "install_path" ], req.pagination).lean();
-            const data = (await query).map(({ install_path, ...app }) => ({ ...app, installed: !!install_path }));
-            res.send({ ...req.pagination, data, total: await query.clone().count() });
+            const apps = await App.find({}, [ "id", "bundle_id", "name", "translated_names", "description", "icon", "link", "install_path" ], req.pagination).sort({ _id: 1 }).lean();
+            const data = apps.map(({ install_path, ...app }) => ({ ...app, installed: !!install_path }));
+            res.send({ ...req.pagination, data, total: await App.countDocuments({}) });
         }
         catch(x) { next(x) }
     });

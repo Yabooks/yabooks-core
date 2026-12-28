@@ -157,7 +157,7 @@ The app will be reachable at `http://localhost:3000`, with Swagger docs at `http
 npm test
 ```
 
-The tests start an in-memory MongoDB (downloaded on the first run) and the server itself (`node index.js`), and test the general ledger, tax and cost accounting endpoints through the API; no `.env` or MongoDB instance is needed. Set `YABOOKS_TEST_VERBOSE=1` to see the server output.
+The tests start an in-memory MongoDB (downloaded on the first run) and the server itself (`node index.js`), and test the general ledger, tax, cost accounting and consolidation endpoints through the API; no `.env` or MongoDB instance is needed. Set `YABOOKS_TEST_VERBOSE=1` to see the server output.
 
 ## Desktop mode
 
@@ -166,6 +166,16 @@ YaBooks Core can also run with certain limitations as an Electron desktop app in
 ```bash
 npm run desktop
 ```
+
+## Consolidated balances
+
+A business can consolidate other businesses of the same installation. Consolidation entries are recorded in an alternate
+ledger (e.g. `Group`), and `GET /api/v1/businesses/{id}/consolidated-balances/{alternate_ledger}` sums up all businesses on
+request. See the help page at `/manuals/consolidation.en` (German: `/manuals/consolidation.de`) for how to use it, the tag
+*consolidation* of the API documentation for the endpoints, and `services/consolidation.js` for how it works.
+
+Some changes, e.g. unlocking a consolidated subsidiary, are answered with status 409 and a list of `warnings`. After asking
+the user, repeat the request with the query parameter `force=true`.
 
 ## Help pages
 

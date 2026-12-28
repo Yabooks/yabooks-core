@@ -90,9 +90,13 @@ module.exports = async function(req, res, next)
      * @param {string[]} [options.enrichedFields] top level fields the enrich stages add, replace or remove
      * @param {Object<string, string>} [options.aliases] filter fields on added data that are the same as a field of the
      *     records before enrichment, e.g. { "account._id": "account" } after a $lookup of the account
-     * @param {Object} [options.sort] default sorting, e.g. { posting_date: 1 }
+     * @param {Object} [options.sort] default sorting, e.g. { posting_date: 1, _id: 1 }; has to be definite, as
+     *     records with equal values could otherwise show up on several pages or on none
+     * @param {string[]} [options.uniqueFields] fields identifying a record of the result, if it has no _id; they give
+     *     records with equal values a definite order if the request sorts, and are sorted by if there is no other sorting
+     * @param {string[]} [options.hiddenFields] fields removed from the returned records, e.g. if only needed for sorting
      */
-    req.paginatedAggregatePipelineWithFilters = async (model, pipeline = [], { enrich = null, enrichedFields = [], aliases = {}, sort = null } = {}) =>
+    req.paginatedAggregatePipelineWithFilters = async (model, pipeline = [], { enrich = null, enrichedFields = [], aliases = {}, sort = null, uniqueFields = [ "_id" ], hiddenFields = [] } = {}) =>
     {
         // parameters consumed by a route handler are set to undefined there (e.g. ?from= of balances), they are no filters
         const keywords = [ "skip", "limit", "sort_asc", "sort_desc", "q" ];
@@ -110,19 +114,21 @@ module.exports = async function(req, res, next)
         // sorting does not change the number of records, so the count below leaves it out
         const sortStages = [];
 
+        // unique fields are sorted in the same direction, so that an index like { business: 1, date: -1, _id: -1 } can be used
+        const definiteSort = (field, direction) => (
+            { $sort: Object.fromEntries([ ...new Set([ field, ...uniqueFields ]) ].map(key => [ key, direction ])) });
+
         if(req.query.sort_asc)
-        {
-            let sort = { $sort: {} };
-            sort.$sort[req.query.sort_asc] = 1;
-            sortStages.push(sort);
-        }
+            sortStages.push(definiteSort(req.query.sort_asc, 1));
 
         if(req.query.sort_desc)
-        {
-            let sort = { $sort: {} };
-            sort.$sort[req.query.sort_desc] = -1;
-            sortStages.push(sort);
-        }
+            sortStages.push(definiteSort(req.query.sort_desc, -1));
+
+        // without any sorting, mongodb does not guarantee an order at all
+        if(!sort && !pipeline.some(stage => "$sort" in stage))
+            sort = definiteSort(uniqueFields[0], 1).$sort;
+
+        const hideStages = hiddenFields.length ? [ { $unset: hiddenFields } ] : [];
 
         let query = null;
         if(req.query.q) // ?q={}
@@ -166,15 +172,19 @@ module.exports = async function(req, res, next)
                 const filterStages = filters.length ? [ { $match: { $and: filters.map(withAliasesResolved) } } ] : [];
                 const [ data, total ] = await Promise.all([
                     model.aggregate([ ...pipeline, ...filterStages, ...(sort ? [ { $sort: sort } ] : []),
-                        { $skip: req.pagination.skip }, { $limit: req.pagination.limit }, ...enrich ]).allowDiskUse(true),
+                        { $skip: req.pagination.skip }, { $limit: req.pagination.limit }, ...enrich, ...hideStages ]).allowDiskUse(true),
                     model.aggregate([ ...pipeline, ...filterStages, { $count: "total" } ]).allowDiskUse(true)
                 ]);
 
                 return { skip: req.pagination.skip, limit: req.pagination.limit, data, total: total[0]?.total ?? 0 };
             }
 
-            pipeline.push(...enrich, ...(sort ? [ { $sort: sort } ] : []));
+            pipeline.push(...enrich);
         }
+
+        // the sorting of the request replaces the default one
+        if(sort && sortStages.length === 0)
+            sortStages.push({ $sort: sort });
 
         if(req.filters.length > 0)
             pipeline.push({ $match: { $and: [ ...req.filters ] } });
@@ -187,7 +197,7 @@ module.exports = async function(req, res, next)
         if(!pipeline.every(stage => Object.keys(stage).every(op => simpleStages.includes(op))))
         {
             const result = await model.aggregate([ ...pipeline, ...sortStages, { $facet: {
-                data: [ { $skip: req.pagination.skip }, { $limit: req.pagination.limit } ],
+                data: [ { $skip: req.pagination.skip }, { $limit: req.pagination.limit }, ...hideStages ],
                 total: [ { $count: "total" } ]
             } } ]).allowDiskUse(true);
 
@@ -203,7 +213,7 @@ module.exports = async function(req, res, next)
         // record would have to be read to collect the page, whereas separately the page is read via $skip/$limit along
         // an index and the count can be answered from the index alone (e.g. the documents of a business)
         const [ data, total ] = await Promise.all([
-            model.aggregate([ ...pipeline, ...sortStages, { $skip: req.pagination.skip }, { $limit: req.pagination.limit } ]).allowDiskUse(true),
+            model.aggregate([ ...pipeline, ...sortStages, { $skip: req.pagination.skip }, { $limit: req.pagination.limit }, ...hideStages ]).allowDiskUse(true),
             model.aggregate([ ...pipeline, { $count: "total" } ]).allowDiskUse(true)
         ]);
 

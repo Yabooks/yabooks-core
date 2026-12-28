@@ -1,6 +1,6 @@
 const mongoose = require("../services/connector.js"), path = require("node:path"), fs = require("node:fs").promises;
 const { randomUUID: uuid } = require("crypto"), os = require("os");
-const { toDay, assertChangeAllowed, classifyPath, PeriodLockError } = require("../services/period-lock.js");
+const { locksOf, assertChangeAllowed, classifyPath, PeriodLockError } = require("../services/period-lock.js");
 const registerAuditLog = require("../services/audit-log.js");
 
 // document dates and posting dates are calendar days without time zone, stored as midnight UTC: strings are taken by the
@@ -172,14 +172,14 @@ const registerPeriodLock = (schema) =>
 {
     const { Business } = require("./business.js");
 
-    // locked_until days of businesses, looked up once per write operation
+    // locks of businesses, looked up once per write operation
     const lockLookup = () =>
     {
         const cache = new Map();
         return (business) =>
         {
             if(!cache.has(String(business)))
-                cache.set(String(business), Business.findOne({ _id: business }, "locked_until").lean().then(b => toDay(b?.locked_until)));
+                cache.set(String(business), Business.findOne({ _id: business }, "locked_until alternate_ledger_locks").lean().then(locksOf));
             return cache.get(String(business));
         };
     };
@@ -209,14 +209,11 @@ const registerPeriodLock = (schema) =>
         await assertChangeAllowed(stateOf(before), stateOf(this.toObject({ getters: false })), lockLookup());
     });
 
-    schema.pre("insertMany", function(next, docs)
+    schema.pre("insertMany", async function(docs)
     {
-        const getLockedUntil = lockLookup();
-        (async () =>
-        {
-            for(let doc of [].concat(docs ?? []))
-                await assertChangeAllowed(null, castState(this, doc), getLockedUntil);
-        })().then(() => next(), next);
+        const getLocks = lockLookup();
+        for(let doc of [].concat(docs ?? []))
+            await assertChangeAllowed(null, castState(this, doc), getLocks);
     });
 
     // updates by query: the resulting state is derived from posted, business and ledger_transactions being replaced as a whole;
@@ -247,7 +244,7 @@ const registerPeriodLock = (schema) =>
         if(!isReplacement && !partial && !Object.keys(whole).length)
             return; // nothing relevant to the ledger is changed
 
-        const getLockedUntil = lockLookup();
+        const getLocks = lockLookup();
         const matches = await this.model.find(this.getFilter(), "business posted ledger_transactions").lean();
         const affected = [ "updateOne", "findOneAndUpdate", "replaceOne", "findOneAndReplace" ].includes(this.op) ? matches.slice(0, 1) : matches;
 
@@ -265,7 +262,7 @@ const registerPeriodLock = (schema) =>
         };
 
         if(!affected.length && this.getOptions().upsert)
-            return await assertChangeAllowed(null, castState(this.model, { ...this.getFilter(), ...whole }), getLockedUntil);
+            return await assertChangeAllowed(null, castState(this.model, { ...this.getFilter(), ...whole }), getLocks);
 
         for(let before of affected)
         {
@@ -274,25 +271,19 @@ const registerPeriodLock = (schema) =>
             if(partial && (before.posted || after.posted))
                 throw new PeriodLockError("posted documents only accept posted, business and ledger_transactions as a whole (e.g. via $set) when changing their ledger transactions");
 
-            await assertChangeAllowed(stateOf(before), after, getLockedUntil);
+            await assertChangeAllowed(stateOf(before), after, getLocks);
         }
     });
 
-    // deleting documents
-    schema.pre([ "deleteOne", "deleteMany", "findOneAndDelete", "findOneAndRemove", "remove" ], { document: false, query: true }, async function()
+    // deleting documents, including doc.deleteOne(), which mongoose runs as a query for the document's _id
+    schema.pre([ "deleteOne", "deleteMany", "findOneAndDelete" ], { document: false, query: true }, async function()
     {
-        const getLockedUntil = lockLookup();
+        const getLocks = lockLookup();
         const matches = await this.model.find(this.getFilter(), "business posted ledger_transactions").lean();
-        const affected = [ "deleteMany", "remove" ].includes(this.op) ? matches : matches.slice(0, 1);
+        const affected = this.op === "deleteMany" ? matches : matches.slice(0, 1);
 
         for(let before of affected)
-            await assertChangeAllowed(stateOf(before), null, getLockedUntil);
-    });
-
-    schema.pre([ "deleteOne", "remove" ], { document: true, query: false }, async function()
-    {
-        const before = await this.constructor.findOne({ _id: this._id }, "business posted ledger_transactions").lean();
-        await assertChangeAllowed(stateOf(before), null, lockLookup());
+            await assertChangeAllowed(stateOf(before), null, getLocks);
     });
 };
 
@@ -352,7 +343,7 @@ const Document = mongoose.model("Document", (function()
     // TODO check if tax codes are valid
     schema.path("ledger_transactions").validate(assetValidation, "asset_alteration must be set iff asset is mentioned");
     schema.path("ledger_transactions").validate(noTaxOnAlternateLedgerValidation, "may not record withholding tax on alternate ledger only");
-    schema.path("business").index(true);
+    schema.index({ business: 1, _id: 1 }); // documents of a business in their default order
     schema.path("type").index(true);
     schema.path("internal_reference").index(true);
     schema.path("external_reference").index(true);
@@ -364,7 +355,7 @@ const Document = mongoose.model("Document", (function()
 
     // documents of a business by date (e.g. the document list sorted by date), and the ledger transactions of a business
     // in a period (e.g. tax reports of a month), without reading all documents of the business
-    schema.index({ business: 1, date: -1 });
+    schema.index({ business: 1, date: -1, _id: -1 }); // _id as in the definite order of paginated requests
     schema.index({ business: 1, posted: 1, "ledger_transactions.posting_date": 1 });
     registerPeriodLock(schema);
     registerAuditLog(schema, "Document", { redact: [ "thumbnail" ] }); // thumbnail is a binary blob, not meaningful in an audit trail
@@ -458,4 +449,4 @@ Document.bulkWrite = async function()
     throw new PeriodLockError("bulk writes of documents are not supported, as they would bypass the period lock");
 };
 
-module.exports = { Document, DocumentVersion, DocumentLink, LedgerTransaction, calendarDayParameter };
+module.exports = { Document, DocumentVersion, DocumentLink, LedgerTransaction, toCalendarDay, formatCalendarDay, calendarDayParameter };

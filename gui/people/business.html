@@ -5,6 +5,7 @@
         <script type="text/javascript" src="/js/vue/vue.js"></script>
         <script type="text/javascript" src="/_generic/session.js"></script>
         <script type="text/javascript" src="/_generic/filters.js"></script>
+        <script type="text/javascript" src="/_generic/confirmation.js"></script>
         <link rel="stylesheet" type="text/css" href="profile.css" />
     </head>
     <body>
@@ -71,6 +72,8 @@
                     <span class="title">{{ $filters.translate("people.business.alternate-ledgers") }}</span>
                     <div class="row" v-for="(ledger, index) in business.alternate_ledgers">
                         <input type="text" v-model="business.alternate_ledgers[index]" />
+                        <input type="date" v-if="business._id && ledger in ledgerLocks" v-model="ledgerLocks[ledger]"
+                            :title="$filters.translate('people.business.alternate-ledgers.locked-until')" />
                         <button class="remove" @click="business.alternate_ledgers.splice(index, 1)">&#x2715;</button>
                     </div>
                     <div><button class="add-mini" @click="business.alternate_ledgers.push('')">+ {{ $filters.translate("people.business.alternate-ledgers.add") }}</button></div>
@@ -90,6 +93,8 @@
                 {
                     return {
                         business: { default_currency: "EUR", fictive: false, closing_month: 12, closing_day_of_month: 31, alternate_ledgers: [] },
+                        ledgerLocks: {}, // alternate ledger -> date it is locked until, as edited
+                        savedLedgerLocks: {}, // the same as stored
                         owner: null,
                         logo: null,
                         logoPreview: null,
@@ -134,6 +139,14 @@
                                 locked_until: res.data.locked_until?.substring(0, 10),
                                 canceled_at: res.data.canceled_at?.substring(0, 10)
                             };
+
+                            // alternate ledgers without a lock of their own are locked together with the default ledger
+                            for(let ledger of this.business.alternate_ledgers)
+                            {
+                                let lock = res.data.alternate_ledger_locks?.find(lock => lock.ledger === ledger);
+                                this.savedLedgerLocks[ledger] = (lock ? lock.locked_until : res.data.locked_until)?.substring(0, 10) ?? "";
+                            }
+                            this.ledgerLocks = { ...this.savedLedgerLocks };
                         }
                         catch(x)
                         {
@@ -198,7 +211,22 @@
 
                             let id = this.business._id;
                             if(id)
-                                await axios.patch(`/api/v1/businesses/${id}`, payload);
+                            {
+                                // stays open if the user does not agree to a warning, e.g. on unlocking a consolidated subsidiary
+                                if(!await withConfirmation(params => axios.patch(`/api/v1/businesses/${id}`, payload, { params })))
+                                    return;
+
+                                // locking a consolidation ledger also locks the subsidiaries
+                                for(let ledger of payload.alternate_ledgers)
+                                    if((this.ledgerLocks[ledger] ?? "") !== (this.savedLedgerLocks[ledger] ?? ""))
+                                    {
+                                        let locked_until = this.ledgerLocks[ledger] || null;
+                                        if(!await withConfirmation(params => axios.put(
+                                                `/api/v1/businesses/${id}/alternate-ledgers/${encodeURIComponent(ledger)}/lock`, { locked_until }, { params })))
+                                            return;
+                                        this.savedLedgerLocks[ledger] = this.ledgerLocks[ledger];
+                                    }
+                            }
                             else id = (await axios.post(`/api/v1/identities/${this.owner}/businesses`, payload)).data._id;
 
                             if(this.logo)

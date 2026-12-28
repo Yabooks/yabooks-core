@@ -5,6 +5,6 @@ mongoose.set("strictQuery", true);
 mongoose.plugin(require("./query-limits.js").plugin(mongoose));
 
 // connect to MongoDB database
-mongoose.connect(require("./config.js").mongoUri(), { useNewUrlParser: true, useUnifiedTopology: true });
+mongoose.connect(require("./config.js").mongoUri());
 
 module.exports = mongoose;

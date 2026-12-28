@@ -5,7 +5,7 @@ const updateOpsReturningDoc = [ "findOneAndUpdate", "findOneAndReplace" ];
 // be looked up separately
 const updateOpsReturningWriteResult = [ "updateOne", "updateMany", "replaceOne" ];
 
-const deleteOps = [ "deleteOne", "deleteMany", "findOneAndDelete", "findOneAndRemove" ];
+const deleteOps = [ "deleteOne", "deleteMany", "findOneAndDelete" ];
 
 const plainObject = (doc) => doc?.toObject ? doc.toObject({ getters: false }) : doc ?? null;
 
@@ -76,19 +76,9 @@ module.exports = function registerAuditLog(schema, entityName, { redact = [] } =
             record(null, plainObject(doc));
     });
 
-    // deleting a single document via doc.deleteOne()
-    schema.pre("deleteOne", { document: true, query: false }, function()
-    {
-        this.$locals.auditBefore = plainObject(this);
-    });
-
-    schema.post("deleteOne", { document: true, query: false }, function(doc)
-    {
-        record(this.$locals?.auditBefore ?? plainObject(doc), null);
-    });
-
     // updating or deleting documents by query: the affected documents are looked up before the operation runs, since
-    // afterwards there is no other way to know what they looked like (in particular once they are deleted)
+    // afterwards there is no other way to know what they looked like (in particular once they are
+    // deleted); this includes doc.deleteOne(), which mongoose runs as a query for the document's _id
     schema.pre([ ...updateOpsReturningDoc, ...updateOpsReturningWriteResult, ...deleteOps ], { query: true, document: false }, async function()
     {
         this._auditBefore = await this.model.find(this.getFilter()).lean();

@@ -106,7 +106,7 @@ nav.menubar .date-field span
     color: #6b7280;
 }
 
-nav.menubar .date-field input
+nav.menubar .date-field :is(input, select)
 {
     font: inherit;
     font-size: 0.95em;
@@ -119,12 +119,17 @@ nav.menubar .date-field input
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-nav.menubar .date-field input:hover
+nav.menubar .date-field select
+{
+    max-width: 220px;
+}
+
+nav.menubar .date-field :is(input, select):hover
 {
     border-color: #fdc9ae;
 }
 
-nav.menubar .date-field input:focus
+nav.menubar .date-field :is(input, select):focus
 {
     outline: none;
     border-color: rgb(249, 143, 94);

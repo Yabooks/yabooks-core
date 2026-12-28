@@ -508,7 +508,7 @@ module.exports = function(api)
             let identity = await Identity.findOneAndUpdate(
                 { _id: req.params.id },
                 { $addToSet: { dba: req.body.dba } },
-                { new: true }
+                { returnDocument: "after" }
             );
             if(!identity)
                 res.status(404).send({ error: "not found" });
@@ -556,7 +556,7 @@ module.exports = function(api)
             let identity = await Identity.findOneAndUpdate(
                 { _id: req.params.id },
                 { $pull: { dba: req.params.dba } },
-                { new: true }
+                { returnDocument: "after" }
             );
             if(!identity)
                 res.status(404).send({ error: "not found" });
@@ -617,7 +617,7 @@ module.exports = function(api)
             let identity = await Identity.findOneAndUpdate(
                 { _id: req.params.id },
                 { $set: { [`tax_numbers.${req.body.key}`]: req.body.value } },
-                { new: true }
+                { returnDocument: "after" }
             );
             if(!identity)
                 res.status(404).send({ error: "not found" });
@@ -665,7 +665,7 @@ module.exports = function(api)
             let identity = await Identity.findOneAndUpdate(
                 { _id: req.params.id },
                 { $unset: { [`tax_numbers.${req.params.key}`]: "" } },
-                { new: true }
+                { returnDocument: "after" }
             );
             if(!identity)
                 res.status(404).send({ error: "not found" });
@@ -852,7 +852,7 @@ module.exports = function(api)
             const types = await Relationship.aggregate([
                 { $match: { type: { $type: "string", $ne: "" } } },
                 { $group: { _id: { type: "$type", icon: "$icon" }, count: { $sum: 1 } } },
-                { $sort: { count: -1 } },
+                { $sort: { count: -1, _id: 1 } },
                 { $group: { _id: "$_id.type", count: { $sum: "$count" }, icons: { $push: "$_id.icon" } } },
                 { $sort: { count: -1, _id: 1 } }
             ]);

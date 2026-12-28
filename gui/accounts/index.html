@@ -6,6 +6,7 @@
         <script type="text/javascript" src="/js/yabooks/tags-input.js"></script>
         <script type="text/javascript" src="/_generic/session.js"></script>
         <script type="text/javascript" src="/_generic/filters.js"></script>
+        <script type="text/javascript" src="/_generic/confirmation.js"></script>
         <link rel="stylesheet" type="text/css" href="style.css" />
     </head>
     <body>
@@ -57,6 +58,10 @@
                                     {{ describeCostCenter(center) }}
                                 </option>
                             </select>
+                        </div>
+                        <div class="field">
+                            <span>{{ $filters.translate("accounts.group-account-number") }}</span>
+                            <input type="text" :placeholder="account.display_number" v-model="account.group_display_number" />
                         </div>
                         <div class="field">
                             <span>{{ $filters.translate("accounts.valid-from") }}</span>

@@ -24,7 +24,7 @@ const Address = (function()
     schema.path("lng").index(true);
     schema.path("jurisdiction").index(true);
 
-    schema.pre("save", function(next)
+    schema.pre("save", function()
     {
         const address = {
             houseNumber: this.building_number,
@@ -41,7 +41,6 @@ const Address = (function()
             addressLines.splice(1, 0, this.additional_info);
 
         this.full_address = addressLines.join("\n");
-        next();
     });
 
     return schema;
@@ -76,11 +75,10 @@ const Phone = (function()
     let schema = new mongoose.Schema(schemaDefinition, { id: false, autoIndex: false });
     schema.path("number").index(true);
 
-    schema.pre("save", function(next)
+    schema.pre("save", function()
     {
         this.formatted_national_number = parsePhoneNumber(this.number).formatNational();
         this.formatted_international_number = parsePhoneNumber(this.number).formatInternational();
-        next();
     });
 
     return schema;

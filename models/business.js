@@ -15,7 +15,16 @@ const Business = mongoose.model("Business", (function()
         alternate_ledgers: [ String ],
         closing_month: Number,
         closing_day_of_month: Number,
-        locked_until: Date,
+        locked_until: Date, // postings up to and including this day are locked, see services/period-lock.js
+
+        // locks of single alternate ledgers, which replace locked_until for them (no date: the ledger is open); alternate
+        // ledgers that are not listed are locked until locked_until; only changed by the lock endpoint of alternate ledgers
+        alternate_ledger_locks: { default: undefined, type: [ new mongoose.Schema(
+        {
+            ledger: { type: String, required: true },
+            locked_until: Date
+        }, { _id: false, id: false }) ] },
+
         canceled_at: Date
     });
 

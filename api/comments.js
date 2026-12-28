@@ -336,10 +336,10 @@ module.exports = function(api)
                     { $lookup: { from: "identities", localField: "individual", foreignField: "_id", as: "individual_identity" } },
                     { $project: { email: 1, full_name: { $arrayElemAt: [ "$individual_identity.full_name", 0 ] } } },
                     { $match: { $or: [ { email: regex }, { full_name: regex } ] } },
-                    { $sort: { full_name: 1, email: 1 } },
+                    { $sort: { full_name: 1, email: 1, _id: 1 } },
                     { $limit: 50 }
                 ]),
-                App.find({ name: regex }, "name icon").sort({ name: 1 }).limit(20).lean()
+                App.find({ name: regex }, "name icon").sort({ name: 1, _id: 1 }).limit(20).lean()
             ]);
 
             const candidates = [
