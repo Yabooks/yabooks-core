@@ -2,6 +2,9 @@ const mongoose = require("../services/connector.js"), fs = require("node:fs").pr
 const { Address, Email, Phone, BankAccount } = require("./contact.js");
 const registerAuditLog = require("../services/audit-log.js");
 
+const isFlatStringMap = (value) => value == null ||
+    (typeof value === "object" && !Array.isArray(value) && Object.values(value).every(v => typeof v === "string"));
+
 // identity schema, which is shared by individuals and organizations
 const Identity = mongoose.model("Identity", (function()
 {
@@ -19,7 +22,10 @@ const Identity = mongoose.model("Identity", (function()
         more_phones: [ Phone ],
         main_bank_account: BankAccount,
         more_bank_accounts: [ BankAccount ],
-        tax_numbers: mongoose.Schema.Types.Mixed,
+
+        // flat map of strings, e.g. { "at.tin": "12 345/6789" }; not a Map, as those do not support keys containing dots
+        tax_numbers: { type: mongoose.Schema.Types.Mixed, validate: { validator: isFlatStringMap, message: "tax_numbers must be an object with strings as values" } },
+
         data: mongoose.Schema.Types.Mixed
     });
 
