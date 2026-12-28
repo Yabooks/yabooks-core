@@ -101,6 +101,7 @@ Um es danach wieder zu sperren, sperre das Konzernbuch erneut mit demselben Datu
 Willst du ein Tochterunternehmen rückwirkend hinzufügen, ist zuerst das Konzernbuch zu entsperren.
 
 ## Fehlermeldungen und Einschränkungen
-*  **permission denied**: Du benötigst das Leserecht für das Hauptbuch *aller* einbezogenen Unternehmen. Teilsummen werden nicht angezeigt.
-*  **different currencies**: Alle einbezogenen Unternehmen müssen derzeit dieselbe Währung verwenden.
-*  **consolidated more than once**: Ein Unternehmen ist sowohl direkt als auch über ein anderes Tochterunternehmen einbezogen. Entferne einen der beiden Einträge.
+*  **Leserecht für das Hauptbuch**: Du benötigst das Leserecht für das Hauptbuch *aller* einbezogenen Unternehmen. Teilsummen werden nicht angezeigt.
+*  **Unterschiedliche Währungen**: Alle einbezogenen Unternehmen müssen derzeit dieselbe Währung verwenden.
+*  **Mehrfach einbezogen**: Ein Unternehmen ist sowohl direkt als auch über ein anderes Tochterunternehmen einbezogen. Entferne einen der beiden Einträge.
+*  **Buch ist gesperrt**: Die Einbeziehung eines gesperrten Zeitraums kann nicht geändert werden. Entsperre zuerst das Konzernbuch.

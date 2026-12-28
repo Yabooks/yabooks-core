@@ -27,6 +27,16 @@ const { badRequest } = require("../services/sanitize.js");
  *                 type: string
  *                 enum: [ account-used-in-locked-period, consolidation-locked, unposted-documents ]
  *               message: { type: string }
+ *     ConsolidationError:
+ *       type: object
+ *       description: The request was refused. Further fields depend on the code, e.g. alternate_ledger and locked_until.
+ *       properties:
+ *         error: { type: string }
+ *         code:
+ *           type: string
+ *           description: Only given for errors specific to consolidations
+ *           enum: [ period-locked, overlapping, overlapping.open-ended, circular, invalid-share, invalid-period, ledger-required,
+ *             subsidiary-required, included-twice, different-currencies, general-ledger-not-readable ]
  *     ConsolidatedBalance:
  *       type: object
  *       description: >-
@@ -179,8 +189,16 @@ module.exports = function(api)
      *               $ref: '#/components/schemas/Consolidation'
      *       400:
      *         description: The consolidation is invalid or conflicts with another one
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConsolidationError'
      *       403:
      *         description: Permission denied, or the consolidation ledger is locked for the period
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConsolidationError'
      */
     api.post("/api/v1/businesses/:id/consolidations", async (req, res, next) =>
     {
@@ -190,9 +208,9 @@ module.exports = function(api)
 
             const { alternate_ledger, subsidiary, method, share, valid_from, valid_to } = req.body ?? {};
             if(typeof alternate_ledger !== "string" || !alternate_ledger.trim())
-                throw badRequest("alternate_ledger is required");
+                throw badRequest("alternate_ledger is required", { code: "ledger-required" });
             if(!req.ObjectId.isValid(subsidiary))
-                throw badRequest("subsidiary is required");
+                throw badRequest("subsidiary is required", { code: "subsidiary-required" });
 
             await req.permissions.requirePermission(req, "write", "business", subsidiary, res);
             if(await Business.countDocuments({ _id: { $in: [ req.params.id, subsidiary ] } }) !== (String(subsidiary) === req.params.id ? 1 : 2))
@@ -247,8 +265,16 @@ module.exports = function(api)
      *               $ref: '#/components/schemas/Consolidation'
      *       400:
      *         description: The consolidation would be invalid or conflict with another one
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConsolidationError'
      *       403:
      *         description: Permission denied, or a locked period would be affected
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConsolidationError'
      *       404:
      *         description: Not found
      */
@@ -303,6 +329,10 @@ module.exports = function(api)
      *                   example: true
      *       403:
      *         description: Permission denied, or a locked period would be affected
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConsolidationError'
      *       404:
      *         description: Not found
      */
@@ -538,12 +568,24 @@ module.exports = function(api)
      *                           message: { type: string }
      *       400:
      *         description: Invalid period, or the businesses have different currencies
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConsolidationError'
      *       403:
      *         description: The general ledger of one of the businesses may not be read
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConsolidationError'
      *       404:
      *         description: The business has no such alternate ledger
      *       409:
      *         description: A subsidiary would be included more than once
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConsolidationError'
      */
     api.get("/api/v1/businesses/:id/consolidated-balances/:alternate_ledger", async (req, res, next) =>
     {
@@ -555,7 +597,7 @@ module.exports = function(api)
             const from = req.query.from ? dayParameter(req.query.from, "from") : null;
             const until = req.query.until ? dayParameter(req.query.until, "until") : toDay(new Date());
             if(from && from > until)
-                throw badRequest("from must not be after until");
+                throw badRequest("from must not be after until", { code: "invalid-period" });
             req.query.from = req.query.until = undefined; // these are no filters
 
             const parent = await Business.findOne({ _id: id }, "name default_currency alternate_ledgers").lean();
@@ -570,13 +612,14 @@ module.exports = function(api)
 
             for(let member of included)
                 if(!await req.permissions.isAllowed(req, "read", "general-ledger", member.business))
-                    return res.status(403).send({ error: "permission denied", details: "read general-ledger is required for all consolidated subsidiaries" });
+                    return res.status(403).send({ error: "permission denied", details: "read general-ledger is required for all consolidated subsidiaries", code: "general-ledger-not-readable" });
 
             const businesses = new Map((await Business.find({ _id: { $in: members.map(member => member.business) } }, "name default_currency").lean())
                 .map(business => [ String(business._id), business ]));
             const currencies = new Set(included.map(member => businesses.get(member.business)?.default_currency));
             if(currencies.size > 1)
-                throw badRequest(`businesses with different currencies cannot be consolidated yet (${[ ...currencies ].join(", ")})`);
+                throw badRequest(`businesses with different currencies cannot be consolidated yet (${[ ...currencies ].join(", ")})`,
+                    { code: "different-currencies", currencies: [ ...currencies ] });
 
             // a truncated list would not add up, so all accounts are returned unless a limit is requested
             if(!req.query.limit)

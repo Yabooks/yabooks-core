@@ -3,7 +3,21 @@
 const val = (amount) => parseFloat(amount?.$numberDecimal ?? amount ?? 0);
 const isValidIsoDate = (str) => /^\d{4}-\d{2}-\d{2}$/.test(str ?? "") && !isNaN(new Date(str));
 const isoDate = (year, month, day) => new Date(Date.UTC(year, month - 1, day)).toISOString().substring(0, 10);
-const messageOf = (x) => [ x?.response?.data?.error || x?.message || String(x), x?.response?.data?.details ].filter(Boolean).join(": ");
+
+// describes an error in the user's language, or by the (English) message of the API if its code is unknown
+const messageOf = (x) =>
+{
+    const data = x?.response?.data;
+    const message = [ data?.error || x?.message || String(x), data?.details ].filter(Boolean).join(": ");
+    const code = data?.code ?? (data?.error === "permission denied" ? "permission-denied" : null);
+    if(!code)
+        return message;
+
+    const values = { ...data, ledger: data.alternate_ledger, currencies: data.currencies?.join(", ") };
+    for(let field of [ "locked_until", "valid_from", "valid_to" ])
+        values[field] = data[field] && filters.formatDate(data[field] + "T00:00");
+    return filters.translate(`consolidation.errors.${code}`, null, message).replace(/\{(\w+)\}/g, (placeholder, key) => values[key] ?? placeholder);
+};
 
 let app = Vue.createApp(
 {
@@ -259,6 +273,8 @@ let app = Vue.createApp(
             if(!confirm(this.$filters.translate("consolidation.delete-confirmation")))
                 return;
 
+            this.message = this.error = null;
+
             try
             {
                 await axios.delete(`/api/v1/consolidations/${entry._id}`);
@@ -270,13 +286,13 @@ let app = Vue.createApp(
                 }
                 await this.load();
             }
-            catch(x) { alert(messageOf(x)); }
+            catch(x) { this.error = messageOf(x); }
         },
 
         // locks the consolidation ledger, and thereby all subsidiaries, or unlocks it if no date is given
         async setLock(locked_until)
         {
-            this.message = null;
+            this.message = this.error = null;
 
             try
             {
@@ -291,7 +307,7 @@ let app = Vue.createApp(
                 const locked = res.data.locked.map(entry => `${entry.name} (${this.$filters.formatDate(entry.until + "T00:00")})`).join(", ");
                 this.message = locked ? this.$filters.translate("consolidation.locked").replace("{businesses}", locked) : this.$filters.translate("consolidation.lock-changed");
             }
-            catch(x) { alert(messageOf(x)); }
+            catch(x) { this.error = messageOf(x); }
         },
 
         // shows another group, or the balances of the parent business alone for the same period

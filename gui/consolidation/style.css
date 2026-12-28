@@ -58,6 +58,63 @@
 
 .group-actions { margin-top: 16px; }
 
+/* buttons and inputs look like those of the dialogs */
+.group-actions :is(button, input)
+{
+    padding: 6px 16px;
+    border: 1px solid #dddddd;
+    border-radius: 4px;
+    background: #ffffff;
+    font: inherit;
+    font-size: 14px;
+}
+
+.group-actions input { padding: 5px 8px; }
+.group-actions button { cursor: pointer; }
+.group-actions button:hover:not(:disabled) { border-color: #ff6b35; }
+
+.group-actions button.primary
+{
+    border-color: #ff6b35;
+    background: #ff6b35;
+    color: #ffffff;
+}
+
+.group-actions button:disabled
+{
+    opacity: 0.6;
+    cursor: default;
+}
+
+/* icon buttons, styled like the ones in the list of documents */
+.container.group td.actions button
+{
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    cursor: pointer;
+    background: #fff7f4;
+    border: 1px solid #ffe4d6;
+    border-radius: 8px;
+    transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.container.group td.actions button:hover
+{
+    background: #ffe4d6;
+    transform: translateY(-1px);
+}
+
+.container.group td.actions button.delete:hover
+{
+    background: #fee2e2;
+    border-color: #fecaca;
+}
+
 .hint
 {
     margin: 10px 0 0 0;

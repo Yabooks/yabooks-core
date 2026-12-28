@@ -227,7 +227,9 @@ describe("consolidations", () =>
         assert.equal((await consolidate(a, b)).status, 200);
         assert.equal((await consolidate(b, c)).status, 200);
         assert.equal((await consolidate(a, b, { valid_from: "2026-01-01" })).status, 400);
+        assert.equal((await consolidate(a, b, { valid_from: "2026-01-01" })).body.code, "overlapping.open-ended");
         assert.equal((await consolidate(c, a)).status, 400);
+        assert.equal((await consolidate(c, a)).body.code, "circular");
         assert.equal((await consolidate(a, a)).status, 400);
         assert.equal((await consolidate(a, c, { share: 0 })).status, 400);
         assert.equal((await consolidate(a, c, { share: 101 })).status, 400);
@@ -252,7 +254,9 @@ describe("consolidations", () =>
         assert.equal((await patch({ valid_to: "2025-12-30" })).status, 403);
         assert.equal((await patch({ subsidiary: another.id })).status, 400);
         assert.equal((await api("DELETE", `/api/v1/consolidations/${_id}?force=true`)).status, 403);
-        assert.equal((await consolidate(parent, another, { valid_from: "2025-12-31" })).status, 403);
+        const refused = await consolidate(parent, another, { valid_from: "2025-12-31" });
+        assert.equal(refused.status, 403);
+        assert.deepEqual([ refused.body.code, refused.body.alternate_ledger, refused.body.locked_until ], [ "period-locked", LEDGER, "2025-12-31" ]);
 
         assert.equal((await patch({ valid_to: "2025-12-31" })).status, 200);
         assert.equal((await consolidate(parent, subsidiary, { share: 90, valid_from: "2026-01-01" })).status, 200);

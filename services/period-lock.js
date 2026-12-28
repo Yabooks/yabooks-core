@@ -59,9 +59,10 @@ const formatEntry = (key, cents) => `${key}|${(cents / 100).toFixed(2)}`;
 
 class PeriodLockError extends Error
 {
-    constructor(message)
+    constructor(message, info) // info is added to the response, see badRequest() in services/sanitize.js
     {
         super(message);
+        this.info = info;
         this.name = "PeriodLockError";
         this.statusCode = 403;
     }

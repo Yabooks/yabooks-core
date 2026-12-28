@@ -101,6 +101,7 @@ To lock it again afterwards, lock the consolidation ledger once more with the sa
 To add a subsidiary retroactively, unlock the consolidation ledger first.
 
 ## Error Messages and Limitations
-*  **permission denied**: you need permission to read the general ledger of *all* businesses included. Partial sums are not shown.
+*  **permission to read the general ledger**: you need permission to read the general ledger of *all* businesses included. Partial sums are not shown.
 *  **different currencies**: all businesses included currently have to use the same currency.
-*  **consolidated more than once**: a business is included directly as well as by another subsidiary. Remove one of the entries.
+*  **included more than once**: a business is included directly as well as by another subsidiary. Remove one of the entries.
+*  **ledger is locked**: the consolidation of a locked period cannot be changed. Unlock the consolidation ledger first.
