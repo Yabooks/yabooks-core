@@ -19,6 +19,9 @@ const openPdf = async (bytes) =>
     return await pdfjsLib.getDocument({ data: new Uint8Array(bytes), standardFontDataUrl, cMapUrl, cMapPacked: true }).promise;
 };
 
+// requests for the configuration databases of apps that are being answered, by app id
+const appConfigRequests = new Map();
+
 // sql statements that would make sqlite write to other files than the document's database
 const sqlWritingOtherFiles = (sql) =>
 {
@@ -90,6 +93,14 @@ const generateThumbnail = async (mime_type, bytes) =>
  *         opacity: { type: number, minimum: 0, maximum: 1 }
  *         lineWidth: { type: number }
  */
+
+// apps rely on the documents they own, so nobody but the app itself may make it the owner of a document or give it up;
+// sending the owner unchanged, e.g. when saving the whole document, is fine
+const mayChangeOwner = (req, before, after) =>
+{
+    const app_id = req.auth?.app_id ? String(req.auth.app_id) : null, isOwn = (owner) => app_id !== null && String(owner) === app_id;
+    return String(before ?? "") === String(after ?? "") || ((!before || isOwn(before)) && (!after || isOwn(after)));
+};
 
 module.exports = function(api)
 {
@@ -244,6 +255,9 @@ module.exports = function(api)
             if(req.body?.posted)
                 await req.permissions.requirePermission(req, "record", "general-ledger", req.params.id, res);
 
+            if(!mayChangeOwner(req, null, req.body?.owned_by))
+                return res.status(403).send({ error: "permission denied", details: "documents can only be owned by the app creating them" });
+
             let doc = new Document({ ...req.body, business: req.params.id }); // the business is the one permissions were checked for
             await doc.validate();
             await doc.save();
@@ -369,6 +383,9 @@ module.exports = function(api)
             const body = omit(req.body, "_id", "__v");
             if(Object.keys(body).some(key => key.startsWith("$")))
                 return res.status(400).send({ error: "bad request", details: "update operators are not allowed" });
+
+            if(body.owned_by !== undefined && !mayChangeOwner(req, doc.owned_by, body.owned_by))
+                return res.status(403).send({ error: "permission denied", details: "the owner of a document can only be changed by the app itself" });
 
             // moving a document to another business requires permission to write documents there as well
             const movesBusiness = body.business !== undefined && String(body.business) !== String(doc.business);
@@ -1341,14 +1358,27 @@ module.exports = function(api)
             // an app's own config database needs no permission, it is scoped to the app via owned_by
             if(req.params.id == "app-config" && req.auth?.app_id)
             {
+                // documents of a business are accessible to its users, so they must never be taken for the app's configuration
                 let criteria = {
+                    business: null,
                     type: "app config",
                     mime_type: "application/vnd.sqlite3",
                     classification: "top secret",
                     owned_by: req.auth.app_id
                 };
 
-                doc = await Document.findOneAndUpdate(criteria, criteria, { upsert: true, returnDocument: "after" });
+                const findOrCreate = () => Document.findOneAndUpdate(criteria, {}, { upsert: true, returnDocument: "after" });
+
+                // concurrent requests of an app wait for each other, as the unique index may still be missing after the
+                // server was started; other instances are only kept from creating a second one by that index
+                const key = String(req.auth.app_id);
+                if(!appConfigRequests.has(key))
+                    appConfigRequests.set(key, findOrCreate().catch(x =>
+                    {
+                        if(x?.code !== 11000) throw x;
+                        return findOrCreate(); // has been created by another instance in the meantime
+                    }).finally(() => appConfigRequests.delete(key)));
+                doc = await appConfigRequests.get(key);
                 req.params.id = doc._id;
             }
 

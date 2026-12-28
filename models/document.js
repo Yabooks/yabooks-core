@@ -357,6 +357,8 @@ const Document = mongoose.model("Document", (function()
     // in a period (e.g. tax reports of a month), without reading all documents of the business
     schema.index({ business: 1, date: -1, _id: -1 }); // _id as in the definite order of paginated requests
     schema.index({ business: 1, posted: 1, "ledger_transactions.posting_date": 1 });
+    // an app has a single configuration database, which does not belong to any business
+    schema.index({ owned_by: 1 }, { unique: true, name: "app_config", partialFilterExpression: { type: "app config", business: null, owned_by: { $exists: true } } });
     registerPeriodLock(schema);
     registerAuditLog(schema, "Document", { redact: [ "thumbnail" ] }); // thumbnail is a binary blob, not meaningful in an audit trail
     return schema;

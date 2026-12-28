@@ -3,7 +3,7 @@ const multer = require("multer");
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 20, fieldSize: 5 * 1024 * 1024 } });
 
 const { generateText, stepCountIs, experimental_createMCPClient: createMCPClient, tool, jsonSchema } = require("ai");
-const { getOpenApiTools } = require("../services/mcp.js");
+const { getOpenApiTools } = require("../services/mcp.js"), { isRestrictedForAgents } = require("../services/agent-restrictions.js");
 const { createAnthropic } = require("@ai-sdk/anthropic");
 const { createOpenAI } = require("@ai-sdk/openai");
 const jwt = require("jsonwebtoken"), { Session } = require("../models/user.js");
@@ -15,8 +15,8 @@ const MCP_VERSIONS = [ "2025-06-18", "2025-03-26", "2024-11-05" ];
 const AGENT_TOKEN_DAYS = 90;
 
 // operations never offered as tools: access tokens must not end up in a conversation; other agents are not offered
-// anything about signing in either, nor YaCob itself
-const EXCLUDED_PATHS = /^\/api\/v1\/mcp(\/|$)/;
+// anything about signing in either, nor YaCob itself, nor what the API refuses them (see services/agent-restrictions.js)
+const EXCLUDED_PATHS = /^\/api\/v1\/(mcp|apps\/executable-requests|system\/dumps)(\/|$)/;
 const AGENT_EXCLUDED_PATHS = /^\/(oauth|\.well-known|session-handoff)(\/|$)|^\/api\/v1\/(mcp|session|ask-yacob)(\/|$)|^\/api\/v1\/apps\/[^/]+\/session$/;
 
 // general instructions on how to use the YaBooks API tools correctly; prepended
@@ -88,7 +88,7 @@ const TOOL_INSTRUCTIONS = `You have tools that call the YaBooks ERP API on behal
 
 const tokenOf = (req) => req.headers?.authorization ? req.headers.authorization.split(" ")[1] : req.cookies?.user_token;
 
-async function getMcpTools(api_key, excludePaths = EXCLUDED_PATHS)
+async function getMcpTools(api_key, excludePaths = EXCLUDED_PATHS, isExcluded = null)
 {
     return await getOpenApiTools({
         "name": "yabooks",
@@ -97,7 +97,8 @@ async function getMcpTools(api_key, excludePaths = EXCLUDED_PATHS)
         "baseUrl": process.env.base_url || `http://localhost:${process.env.port}`,
         "headers": api_key ? { "Authorization": `Bearer ${api_key}` } : {},
         "autoApprove": [],
-        "excludePaths": excludePaths
+        "excludePaths": excludePaths,
+        "isExcluded": isExcluded
     });
 }
 
@@ -361,7 +362,7 @@ module.exports = function(api)
         if(![ "tools/list", "tools/call" ].includes(method))
             return error(-32601, "method not found");
 
-        const tools = await getMcpTools(tokenOf(req), AGENT_EXCLUDED_PATHS);
+        const tools = await getMcpTools(tokenOf(req), AGENT_EXCLUDED_PATHS, isRestrictedForAgents);
 
         if(method === "tools/list")
             return result({ tools: Object.entries(tools).map(([ name, { description, inputSchema, needsApproval } ]) => (

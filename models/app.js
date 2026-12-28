@@ -69,6 +69,7 @@ const OAuthCode = mongoose.model("OAuthCode", (function()
 {
     const schemaDefinition = (
     {
+        code_hash: { type: String, required: true }, // see services/one-time-code.js
         session: { type: mongoose.Schema.Types.ObjectId, ref: "Session", required: true },
         app_id: { type: mongoose.ObjectId, required: true },
         expires_at: { type: Date, required: true, default: () => new Date(new Date().getTime() + 15 * 60 * 1000) }
@@ -76,7 +77,8 @@ const OAuthCode = mongoose.model("OAuthCode", (function()
 
     const schema = new mongoose.Schema(schemaDefinition, { id: false, autoIndex: false });
     schema.index({ expires_at: 1 }, { expireAfterSeconds: 0 }); // expired codes are removed by mongodb
-    registerAuditLog(schema, "OAuthCode");
+    schema.index({ code_hash: 1 });
+    registerAuditLog(schema, "OAuthCode", { redact: [ "code_hash" ] });
     return schema;
 })());
 

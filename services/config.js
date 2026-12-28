@@ -38,4 +38,7 @@ if(!configuredSecret)
 // tokens apps use to authenticate towards each other must not be accepted as session tokens, so they use their own secret
 const appToAppTokenSecret = crypto.createHmac("sha256", jwtSecret).update("yabooks app-to-app tokens").digest();
 
-module.exports = { port, host, mongoUri, isSecondaryInstance, jwtSecret, appToAppTokenSecret };
+// the context of an oauth flow is handed out before anybody signed in, so it must not be accepted as session token either
+const oauthContextSecret = crypto.createHmac("sha256", jwtSecret).update("yabooks oauth context").digest();
+
+module.exports = { port, host, mongoUri, isSecondaryInstance, jwtSecret, appToAppTokenSecret, oauthContextSecret };

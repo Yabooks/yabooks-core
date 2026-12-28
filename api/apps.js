@@ -1,4 +1,4 @@
-const { App } = require("../models/app.js"), jwt = require("jsonwebtoken"), { subjectOfApp } = require("../services/casbin.js");
+const { App, OAuthCode } = require("../models/app.js"), jwt = require("jsonwebtoken"), { subjectOfApp } = require("../services/casbin.js");
 const { roleAssignmentRule, isRequestedByAdministrator } = require("../services/permissions.js"), installer = require("../services/app-installer.js");
 const { requestExecutable, resolveExecutable, decideExecutable, removeTasks } = require("../services/app-executable.js");
 const fs = require("node:fs"), multer = require("multer"), { isSafeLink } = require("../services/sanitize.js");
@@ -357,10 +357,10 @@ module.exports = function(api)
         catch(x) { next(x) }
     });
 
-    // executables of apps are decided on by administrators themselves, never by an app, even if it acts for an administrator
+    // executables of apps are decided on by administrators themselves, never by an app or AI agent, even if it acts for an administrator
     const requireAdministratorInPerson = async (req, res) =>
     {
-        if(!req.auth?.app_id && await isRequestedByAdministrator(req.permissions, req))
+        if(!req.auth?.app_id && !req.auth?.agent && await isRequestedByAdministrator(req.permissions, req))
             return;
 
         res.status(403).send({ error: "permission denied", details: "only administrators may decide on executables of apps" });
@@ -731,6 +731,7 @@ module.exports = function(api)
 
             // delete app and its permissions
             await App.deleteOne({ _id: req.params.id });
+            await OAuthCode.deleteMany({ app_id: req.params.id });
             if(app.requested_executable)
                 await removeTasks(app.requested_executable._id);
             await req.permissions.removeFilteredGroupingPolicy(0, subjectOfApp(req.params.id));

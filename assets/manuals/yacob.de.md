@@ -42,7 +42,7 @@ Auch andere KI-Agenten, die das *Model Context Protocol* (MCP) unterstützen, k�
 2. Klicke auf **Zugriffstoken erstellen**. Das Token gilt 90 Tage und wird nur einmal angezeigt.
 3. Trage URL und Token im Agenten ein, oder übernimm die angezeigte Konfiguration. Das Token wird als Header `Authorization: Bearer …` gesendet.
 
-> ⚠️ **Achtung:** Der Agent handelt mit **deinen** Berechtigungen. Ob er vor Änderungen nachfragt, hängt vom Agenten und seinen Einstellungen ab. Zum Widerrufen wähle in deinem Profil **Auf allen anderen Geräten abmelden**.
+> ⚠️ **Achtung:** Der Agent handelt mit **deinen** Berechtigungen. Ob er vor Änderungen nachfragt, hängt vom Agenten und seinen Einstellungen ab. Agenten können weder Apps, Benutzer und Rollen verwalten noch Backups herunterladen. Zum Widerrufen wähle in deinem Profil **Auf allen anderen Geräten abmelden**.
 
 Der Agent muss den Server erreichen können und eigene Header unterstützen; eine Anmeldung per OAuth wird nicht angeboten.
 
