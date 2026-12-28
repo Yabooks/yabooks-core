@@ -146,3 +146,25 @@ describe("executables requested by apps", () =>
         expect((await api("PATCH", path, executable)).status).toBe(403); // only the app itself
     });
 });
+
+// these totals count the records of the whole server, which all test files share while running at the same time; so they are
+// tested here, as this is the only file creating apps and notifications, and the tests of a file run one after another
+describe("the total counts all records, not just those of the page", () =>
+{
+    let userId;
+    beforeAll(async () => userId = (await ok("GET", "/api/v1/users?email=admin@yabooks.test")).data[0]._id);
+
+    test.each([
+        [ "/api/v1/notifications", () => ({ title: unique(), user: userId }) ],
+        [ "/api/v1/apps", () => ({ bundle_id: `test.${unique()}`, name: "Test", role: "admin" }) ]
+    ])("%s", async (path, body) =>
+    {
+        const { total: before } = await ok("GET", `${path}?limit=1000`);
+        for(let i = 0; i < 3; ++i)
+            await ok("POST", path, body());
+
+        const page = await ok("GET", `${path}?limit=2`);
+        expect(page.data).toHaveLength(2);
+        expect(page.total).toBe(before + 3);
+    });
+});
