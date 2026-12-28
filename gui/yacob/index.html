@@ -38,7 +38,7 @@
         background: var(--panel);
     }
     header .logo {
-        width: 30px; height: 30px;
+        width: 30px; height: 30px; flex-shrink: 0;
         border-radius: 9px;
         background: linear-gradient(135deg, var(--accent), var(--warn));
         display: flex; align-items: center; justify-content: center;
@@ -231,6 +231,26 @@
         margin: 0;
     }
 
+    .modal-section p { font-size: 13px; line-height: 1.5; color: var(--muted); margin-bottom: 8px; }
+    .modal-section .copy-row { display: flex; gap: 8px; }
+    .modal-section .copy-row input {
+        flex: 1; min-width: 0;
+        font-family: ui-monospace,monospace; font-size: 12px; color: var(--text);
+        background: var(--bg);
+        border: 1px solid var(--border); border-radius: 9px;
+        padding: 8px 10px;
+    }
+    .outline-btn {
+        background: var(--panel); color: var(--text);
+        border: 1px solid var(--border); border-radius: 9px;
+        padding: 6px 12px;
+        font: inherit; font-size: 13px;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .outline-btn:hover { border-color: var(--accent); }
+    [hidden] { display: none !important; }
+
     /* markdown */
     .bubble h1,.bubble h2,.bubble h3,.bubble h4 { font-weight: 600; margin: .75em 0 .25em; line-height: 1.3; }
     .bubble h1 { font-size: 1.2em; } .bubble h2 { font-size: 1.1em; } .bubble h3,.bubble h4 { font-size: 1em; }
@@ -283,6 +303,7 @@
     <div class="logo">Y</div>
     <h1>YaCob</h1>
     <div class="sub" id="status" data-text="yacob.memory-hint"></div>
+    <button class="outline-btn" id="mcpOpen" data-title="yacob.mcp">🔌 MCP</button>
 </header>
 
 <div id="chat"><div class="inner" id="messages"></div></div>
@@ -317,6 +338,43 @@
             <div class="modal-section">
                 <h4 data-text="yacob.result">Result</h4>
                 <pre id="modalResult"></pre>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-backdrop" id="mcpBackdrop">
+    <div class="modal">
+        <div class="modal-header">
+            🔌 <span data-text="yacob.mcp"></span>
+            <button class="close-btn" id="mcpClose" data-title="yacob.close">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="modal-section">
+                <h4 data-text="yacob.mcp.url"></h4>
+                <p data-text="yacob.mcp.hint"></p>
+                <div class="copy-row">
+                    <input id="mcpUrl" readonly>
+                    <button class="outline-btn" data-copy="mcpUrl" data-text="yacob.copy"></button>
+                </div>
+            </div>
+            <div class="modal-section">
+                <h4 data-text="yacob.mcp.token"></h4>
+                <p data-text="yacob.mcp.token-hint"></p>
+                <button class="btn ok" id="mcpCreateToken" data-text="yacob.mcp.create-token"></button>
+                <div id="mcpTokenArea" hidden>
+                    <div class="copy-row">
+                        <input id="mcpToken" readonly>
+                        <button class="outline-btn" data-copy="mcpToken" data-text="yacob.copy"></button>
+                    </div>
+                    <p id="mcpTokenHint" style="margin-top: 8px"></p>
+                </div>
+                <div class="error" id="mcpError" hidden></div>
+            </div>
+            <div class="modal-section" id="mcpConfigArea" hidden>
+                <h4 data-text="yacob.mcp.config"></h4>
+                <pre id="mcpConfig"></pre>
+                <button class="outline-btn" data-copy="mcpConfig" data-text="yacob.copy" style="margin-top: 8px"></button>
             </div>
         </div>
     </div>
@@ -399,7 +457,62 @@
 
     $("modalClose").onclick = closeModal;
     modalBackdrop.addEventListener("click", e => { if(e.target === modalBackdrop) closeModal(); });
-    document.addEventListener("keydown", e => { if(e.key === "Escape") closeModal(); });
+    document.addEventListener("keydown", e => { if(e.key === "Escape") { closeModal(); closeMcp(); } });
+
+    // ---------------- access for other agents (MCP) ----------------
+
+    const mcpBackdrop = $("mcpBackdrop"), mcpUrl = `${self.location.origin}/api/v1/mcp`;
+    $("mcpUrl").value = mcpUrl;
+    $("mcpOpen").onclick = () => mcpBackdrop.classList.add("open");
+
+    // the token is only shown once, so it is gone after closing
+    function closeMcp()
+    {
+        mcpBackdrop.classList.remove("open");
+        $("mcpToken").value = $("mcpConfig").textContent = "";
+        $("mcpTokenArea").hidden = $("mcpConfigArea").hidden = $("mcpError").hidden = true;
+        $("mcpCreateToken").hidden = false;
+    }
+
+    $("mcpClose").onclick = closeMcp;
+    mcpBackdrop.addEventListener("click", e => { if(e.target === mcpBackdrop) closeMcp(); });
+
+    $("mcpCreateToken").onclick = async () =>
+    {
+        $("mcpCreateToken").disabled = true;
+        $("mcpError").hidden = true;
+        try
+        {
+            const { token, expires_at } = (await axios.post("/api/v1/mcp/tokens")).data;
+            $("mcpToken").value = token;
+            $("mcpTokenHint").textContent = t("mcp.token-created").replace("{date}", filters.formatDate(expires_at));
+            $("mcpConfig").textContent = JSON.stringify({ mcpServers: { yabooks: { type: "http", url: mcpUrl, headers: { Authorization: `Bearer ${token}` } } } }, null, 2);
+            $("mcpTokenArea").hidden = $("mcpConfigArea").hidden = false;
+            $("mcpCreateToken").hidden = true;
+        }
+        catch(x)
+        {
+            const data = x?.response?.data;
+            $("mcpError").textContent = `${t("failed")}: ${[ data?.error || x?.message || x, data?.details ].filter(Boolean).join(": ")}`;
+            $("mcpError").hidden = false;
+        }
+        finally { $("mcpCreateToken").disabled = false; }
+    };
+
+    for(let button of document.querySelectorAll("[data-copy]"))
+        button.onclick = async () =>
+        {
+            const source = $(button.dataset.copy);
+            try { await navigator.clipboard.writeText(source.value ?? source.textContent); }
+            catch(x) // the clipboard api is only available via https or on localhost
+            {
+                if(source.select) source.select();
+                else self.getSelection().selectAllChildren(source);
+                if(!document.execCommand("copy")) return;
+            }
+            button.textContent = t("copied");
+            setTimeout(() => button.textContent = t("copy"), 1500);
+        };
 
     // ---------------- rendering ----------------
 

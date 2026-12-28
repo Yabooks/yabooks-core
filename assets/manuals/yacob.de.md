@@ -34,6 +34,18 @@ YaCob **ändert niemals Daten, ohne zu fragen**. Will es etwas anlegen, ändern 
 
 Änderungen durch YaCob werden wie jede andere Änderung im [Prüfprotokoll](settings.de#protokolle) festgehalten.
 
+## Andere KI-Agenten verbinden
+
+Auch andere KI-Agenten, die das *Model Context Protocol* (MCP) unterstützen, können auf YaBooks zugreifen.
+
+1. Klicke in YaCob rechts oben auf **🔌 MCP** und kopiere die **MCP-URL**.
+2. Klicke auf **Zugriffstoken erstellen**. Das Token gilt 90 Tage und wird nur einmal angezeigt.
+3. Trage URL und Token im Agenten ein, oder übernimm die angezeigte Konfiguration. Das Token wird als Header `Authorization: Bearer …` gesendet.
+
+> ⚠️ **Achtung:** Der Agent handelt mit **deinen** Berechtigungen. Ob er vor Änderungen nachfragt, hängt vom Agenten und seinen Einstellungen ab. Zum Widerrufen wähle in deinem Profil **Auf allen anderen Geräten abmelden**.
+
+Der Agent muss den Server erreichen können und eigene Header unterstützen; eine Anmeldung per OAuth wird nicht angeboten.
+
 ## Gut zu wissen
 
 * Die Unterhaltung wird nur im Arbeitsspeicher gehalten: **Neuladen der Seite löscht den Chat**.

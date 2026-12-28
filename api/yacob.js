@@ -6,8 +6,18 @@ const { generateText, stepCountIs, experimental_createMCPClient: createMCPClient
 const { getOpenApiTools } = require("../services/mcp.js");
 const { createAnthropic } = require("@ai-sdk/anthropic");
 const { createOpenAI } = require("@ai-sdk/openai");
+const jwt = require("jsonwebtoken"), { Session } = require("../models/user.js");
 
 const MAX_STEPS = 10;
+
+// protocol versions supported by the MCP server for other agents, the preferred one first
+const MCP_VERSIONS = [ "2025-06-18", "2025-03-26", "2024-11-05" ];
+const AGENT_TOKEN_DAYS = 90;
+
+// operations never offered as tools: access tokens must not end up in a conversation; other agents are not offered
+// anything about signing in either, nor YaCob itself
+const EXCLUDED_PATHS = /^\/api\/v1\/mcp(\/|$)/;
+const AGENT_EXCLUDED_PATHS = /^\/(oauth|\.well-known|session-handoff)(\/|$)|^\/api\/v1\/(mcp|session|ask-yacob)(\/|$)|^\/api\/v1\/apps\/[^/]+\/session$/;
 
 // general instructions on how to use the YaBooks API tools correctly; prepended
 // to the caller's system prompt whenever tools are enabled
@@ -76,7 +86,9 @@ const TOOL_INSTRUCTIONS = `You have tools that call the YaBooks ERP API on behal
 - If a write operation responds with 409 "confirmation required", nothing was changed: tell the user about the warnings and only repeat it with force=true once they agree.
 - If a tool returns an HTTP error, report it honestly instead of making up a result.`;
 
-async function getMcpTools(api_key)
+const tokenOf = (req) => req.headers?.authorization ? req.headers.authorization.split(" ")[1] : req.cookies?.user_token;
+
+async function getMcpTools(api_key, excludePaths = EXCLUDED_PATHS)
 {
     return await getOpenApiTools({
         "name": "yabooks",
@@ -84,7 +96,8 @@ async function getMcpTools(api_key)
         "spec": (process.env.base_url || `http://localhost:${process.env.port}`) + "/api/doc/openapi.json",
         "baseUrl": process.env.base_url || `http://localhost:${process.env.port}`,
         "headers": api_key ? { "Authorization": `Bearer ${api_key}` } : {},
-        "autoApprove": []
+        "autoApprove": [],
+        "excludePaths": excludePaths
     });
 }
 
@@ -279,7 +292,7 @@ module.exports = function(api)
                 system: [ ...(useTools ? [TOOL_INSTRUCTIONS, `Today is ${new Date().toISOString().slice(0, 10)}.`] : []), system ].filter(Boolean).join("\n\n"),
                 ...(params.temperature !== undefined && { temperature: Number(params.temperature) }),
                 ...(params.max_tokens && { maxOutputTokens: parseInt(params.max_tokens) }),
-                ...(useTools && { tools: await getMcpTools(req.headers?.authorization ? req.headers.authorization.split(" ")[1] : req.cookies?.user_token) }),
+                ...(useTools && { tools: await getMcpTools(tokenOf(req)) }),
                 stopWhen: stepCountIs(MAX_STEPS)
             });
 
@@ -317,6 +330,147 @@ module.exports = function(api)
                 // full canonical history — the client must REPLACE its copy with this
                 messages: transcript(messages, result.response.messages)
             });
+        }
+        catch(x) { next(x) }
+    });
+
+    // sends a JSON-RPC result or error, null for notifications, which are not answered
+    const answerMcp = async (req, message) =>
+    {
+        const { id, method, params } = message ?? {};
+        const result = (result) => ({ jsonrpc: "2.0", id, result });
+        const error = (code, message) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+
+        if(message?.jsonrpc !== "2.0" || typeof method !== "string")
+            return error(-32600, "invalid request");
+
+        if(id === undefined || id === null)
+            return null;
+
+        if(method === "initialize")
+            return result({
+                protocolVersion: MCP_VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : MCP_VERSIONS[0],
+                capabilities: { tools: {} },
+                serverInfo: { name: "yabooks", title: "YaBooks", version: require("../package.json").version },
+                instructions: TOOL_INSTRUCTIONS
+            });
+
+        if(method === "ping")
+            return result({});
+
+        if(![ "tools/list", "tools/call" ].includes(method))
+            return error(-32601, "method not found");
+
+        const tools = await getMcpTools(tokenOf(req), AGENT_EXCLUDED_PATHS);
+
+        if(method === "tools/list")
+            return result({ tools: Object.entries(tools).map(([ name, { description, inputSchema, needsApproval } ]) => (
+            {
+                name, description,
+                inputSchema: { ...inputSchema.jsonSchema, type: "object" },
+                annotations: { readOnlyHint: !needsApproval } // agents use this to ask for approval before changing data
+            })) });
+
+        if(!Object.hasOwn(tools, params?.name))
+            return error(-32602, "unknown tool");
+
+        try
+        {
+            const text = String(await tools[params.name].execute(params.arguments ?? {}));
+            return result({ content: [ { type: "text", text } ], isError: /^HTTP \d{3}: /.test(text) });
+        }
+        catch(x) { return result({ content: [ { type: "text", text: x?.message || String(x) } ], isError: true }); }
+    };
+
+    /**
+     * @openapi
+     * /api/v1/mcp:
+     *   post:
+     *     summary: MCP server for AI agents
+     *     description: >-
+     *       Offers this API as tools to AI agents that support the Model Context Protocol (streamable HTTP transport, without
+     *       sessions and event streams). Agents authenticate with a bearer token (see POST /api/v1/mcp/tokens) and act with the
+     *       permissions of its user. Tools that change data are not marked as read-only; asking for approval is up to the agent.
+     *     tags:
+     *       - yacob
+     *     requestBody:
+     *       required: true
+     *       content:
+     *         application/json:
+     *           schema:
+     *             type: object
+     *             description: JSON-RPC 2.0 message
+     *             properties:
+     *               jsonrpc: { type: string, enum: [ "2.0" ] }
+     *               id: { type: string }
+     *               method: { type: string, example: tools/list }
+     *               params: { type: object }
+     *     responses:
+     *       200:
+     *         description: JSON-RPC 2.0 response
+     *       202:
+     *         description: The message was a notification, which is not answered
+     *       403:
+     *         description: Permission to use YaCob is required
+     */
+    api.post("/api/v1/mcp", mayUseYacob, async (req, res, next) =>
+    {
+        try
+        {
+            const isBatch = Array.isArray(req.body), answers = [];
+            for(let message of isBatch ? req.body : [ req.body ])
+                answers.push(await answerMcp(req, message));
+
+            const sent = answers.filter(Boolean);
+            if(!sent.length)
+                return res.status(202).end();
+            res.json(isBatch ? sent : sent[0]);
+        }
+        catch(x) { next(x) }
+    });
+
+    // there is neither an event stream to listen to, nor a session to end
+    api.all("/api/v1/mcp", (_req, res) => res.status(405).set("Allow", "POST").send({ error: "method not allowed" }));
+
+    /**
+     * @openapi
+     * /api/v1/mcp/tokens:
+     *   post:
+     *     summary: Create an access token for an AI agent
+     *     description: >-
+     *       Creates a bearer token by which an AI agent acts as the current user, valid for 90 days. It has a session of its own
+     *       and is revoked by DELETE /api/v1/session/others. The token cannot be retrieved again.
+     *     tags:
+     *       - yacob
+     *     responses:
+     *       200:
+     *         description: The token
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               properties:
+     *                 token: { type: string }
+     *                 expires_at: { type: string, format: date-time }
+     *       403:
+     *         description: Permission to use YaCob is required; apps and agents cannot create tokens
+     */
+    api.post("/api/v1/mcp/tokens", mayUseYacob, async (req, res, next) =>
+    {
+        try
+        {
+            // otherwise, access could be prolonged forever without the user knowing
+            if(req.auth.app_id || req.auth.agent)
+                return res.status(403).send({ error: "permission denied", details: "apps and agents cannot create access tokens" });
+
+            const own = await Session.findOne({ _id: req.auth.session_id }, "user data").lean();
+            if(!own)
+                return res.status(401).send({ error: "unauthenticated" });
+
+            const expires_at = new Date(Date.now() + AGENT_TOKEN_DAYS * 24 * 60 * 60 * 1000);
+            const session = await Session.create({ user: own.user, data: { language: own.data?.language, agent: true }, expires_at });
+            const token = jwt.sign({ session_id: session._id, agent: true }, api.jwt_secret, { algorithm: "HS256", expiresIn: `${AGENT_TOKEN_DAYS}d` });
+            res.set("Cache-Control", "no-store").send({ token, expires_at });
         }
         catch(x) { next(x) }
     });

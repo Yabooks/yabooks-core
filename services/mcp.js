@@ -12,6 +12,7 @@ const { tool, jsonSchema } = require("ai");
 //   "headers": { "Authorization": "Bearer ..." },                 // header auth
 //   "query": { "api_key": "..." },                                // query-string auth
 //   "exclude": ["deletePet"],                                     // optional operationIds
+//   "excludePaths": /^\/oauth/,                                   // optional: paths of operations to leave out
 //   "readOnly": false,                                            // optional: only GET ops
 //   "autoApprove": []                                             // writes that skip approval
 // }
@@ -143,12 +144,12 @@ async function getOpenApiTools(api)
     // as they are needed for every request
     const cleanedSpec = typeof api.spec === "string" ? await cachedSpec(api.spec) : cleanSpec(api.spec);
 
-    const defs = await getToolsFromOpenApi(structuredClone(cleanedSpec), { // the generator may alter the spec it is given
+    const defs = (await getToolsFromOpenApi(structuredClone(cleanedSpec), { // the generator may alter the spec it is given
         dereference: true,
         ...(api.baseUrl && { baseUrl: api.baseUrl }),
         ...(api.exclude && { excludeOperationIds: api.exclude }),
         ...(api.readOnly && { filterFn: t => t.method.toLowerCase() === "get" })
-    });
+    })).filter(def => !api.excludePaths?.test(def.pathTemplate));
 
     const tools = {};
 

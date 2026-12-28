@@ -34,6 +34,18 @@ YaCob **never changes data without asking**. Whenever it wants to create, change
 
 Changes made by YaCob are recorded in the [audit log](settings.en#logs) like any other change.
 
+## Connecting Other AI Agents
+
+Other AI agents that support the *Model Context Protocol* (MCP) can access YaBooks as well.
+
+1. Click **🔌 MCP** at the top right of YaCob and copy the **MCP URL**.
+2. Click **Create access token**. The token is valid for 90 days and only shown once.
+3. Enter the URL and token in the agent, or use the configuration shown. The token is sent as header `Authorization: Bearer …`.
+
+> ⚠️ **Warning:** The agent acts with **your** permissions. Whether it asks before changing data depends on the agent and its settings. To revoke access, choose **Sign out on all other devices** in your profile.
+
+The agent has to be able to reach the server and to support custom headers; signing in by OAuth is not available.
+
 ## Good to Know
 
 * The conversation is kept in memory only: **reloading the page clears the chat**.
