@@ -1,6 +1,7 @@
 const { sendPicture, isPicture } = require("../services/files.js");
 const mongoose = require("mongoose");
 const { Identity, Individual, Organization, Relationship } = require("../models/identity.js");
+const { requireString } = require("../services/sanitize.js");
 
 // fields that identify a document and must not be overwritten by updates
 const protectedFields = [ "_id", "__v", "kind" ];
@@ -591,7 +592,7 @@ module.exports = function(api)
      *             properties:
      *               key:
      *                 type: string
-     *                 description: Tax number key (e.g. AT-UID, DE-USt)
+     *                 description: Tax number key, prefixed with its country code (e.g. at.tin, au.abn)
      *               value:
      *                 type: string
      *                 description: Tax number value
@@ -611,13 +612,19 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "write", "identities", null, res);
 
-            if(typeof req.body?.key !== "string" || !/^[\w-]+$/.test(req.body.key))
-                return res.status(400).send({ error: "bad request", details: "key may only contain letters, digits, '_' and '-'" });
+            if(typeof req.body?.key !== "string" || !/^[\w-]+(\.[\w-]+)*$/.test(req.body.key))
+                return res.status(400).send({ error: "bad request", details: "key may only contain letters, digits, '_' and '-', separated by dots" });
+            requireString(req.body.value, "value");
 
+            // keys may contain dots, which a regular update would treat as path separators
             let identity = await Identity.findOneAndUpdate(
                 { _id: req.params.id },
-                { $set: { [`tax_numbers.${req.body.key}`]: req.body.value } },
-                { returnDocument: "after" }
+                [ { $set: { tax_numbers: { $setField: {
+                    field: { $literal: req.body.key },
+                    input: { $ifNull: [ "$tax_numbers", {} ] },
+                    value: { $literal: req.body.value }
+                } } } } ],
+                { returnDocument: "after", updatePipeline: true }
             );
             if(!identity)
                 res.status(404).send({ error: "not found" });
@@ -664,8 +671,11 @@ module.exports = function(api)
 
             let identity = await Identity.findOneAndUpdate(
                 { _id: req.params.id },
-                { $unset: { [`tax_numbers.${req.params.key}`]: "" } },
-                { returnDocument: "after" }
+                [ { $set: { tax_numbers: { $unsetField: {
+                    field: { $literal: req.params.key },
+                    input: { $ifNull: [ "$tax_numbers", {} ] }
+                } } } } ],
+                { returnDocument: "after", updatePipeline: true }
             );
             if(!identity)
                 res.status(404).send({ error: "not found" });
