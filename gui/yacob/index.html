@@ -45,6 +45,8 @@
         font-weight: 700; font-size: 15px; color: #fff;
     }
     header h1 { font-size: 16px; font-weight: 600; }
+    /* logo and profile picture of the main window overlap the top right corner, unless they fit into its menu bar */
+    @media (min-width: 1101px) { header { padding-right: 112px; } }
     header .sub { font-size: 12px; color: var(--muted); margin-left: auto; }
 
     #chat {

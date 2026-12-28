@@ -11,6 +11,13 @@ table {
     overflow: hidden;
 }
 
+/* logo and profile picture of the main window overlap the top right corner, unless they fit into its menu bar */
+@media screen and (min-width: 1101px) {
+    #table {
+        padding-top: 24px;
+    }
+}
+
 /* Header Styles */
 th {
     background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%);
