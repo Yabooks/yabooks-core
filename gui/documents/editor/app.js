@@ -13,6 +13,7 @@ let app = Vue.createApp(
             tab: [ "comments", "links" ].includes(self.location.hash.substring(1)) ? self.location.hash.substring(1) : "general", // e.g. opened from a notification
             loaded: false,
             previewVersion: 0,
+            mayAccessFile: true, // withdrawn for the classification of the document otherwise
             error: null,
             doc: { ledger_transactions: [], cost_transactions: [] },
 
@@ -50,7 +51,7 @@ let app = Vue.createApp(
                 tx.posting_date = toDateOnly(tx.posting_date);
 
             this.doc = doc.data;
-            await this.loadOptions();
+            await Promise.all([ this.loadOptions(), this.checkFileAccess() ]);
         }
         catch(x)
         {
@@ -63,6 +64,13 @@ let app = Vue.createApp(
 
     methods:
     {
+        async checkFileAccess()
+        {
+            const { classification, business } = this.doc;
+            this.mayAccessFile = (await axios.post("/api/v1/permissions/check",
+                { object: "classified-files", action: (classification || "restricted").replace(" ", "-"), business: business || "*" })).data.allowed;
+        },
+
         async loadOptions()
         {
             const get = (url) => axios.get(url).then(res => res.data).catch(x => { console.error(x); return null; });
@@ -130,7 +138,7 @@ let app = Vue.createApp(
             catch(x)
             {
                 console.error(x);
-                const detail = x?.response?.data?.error || x?.response?.data?.message;
+                const detail = x?.response?.data?.details || x?.response?.data?.error || x?.response?.data?.message;
                 alert(this.$filters.translate("documents.editor.save-failed") + (detail ? `\n${detail}` : ""));
             }
         }

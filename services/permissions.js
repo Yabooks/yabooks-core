@@ -1,8 +1,11 @@
 // catalog of the areas (casbin objects) permissions can be granted for, and the actions available per area;
 // areas with scope "business" are granted per business, areas with scope "system" apply to the whole installation
+// areas with levels are granted to everybody and can only be denied; denying an action also denies all following ones
+const { CLASSIFIED_FILES, actions: classificationActions } = require("./classifications.js");
 const coreCatalog = [
     { scope: "business", object: "business", actions: [ "read", "write", "delete", "lock-period", "unlock-period" ] },
     { scope: "business", object: "documents", actions: [ "read", "write", "delete" ] },
+    { scope: "business", object: CLASSIFIED_FILES, actions: classificationActions, levels: true }, // files of documents by classification, see classifications.js
     { scope: "business", object: "general-ledger", actions: [ "read", "record" ] },
     { scope: "business", object: "accounts", actions: [ "read", "write", "delete" ] },
     { scope: "business", object: "assets", actions: [ "read", "write", "delete" ] },
@@ -64,6 +67,9 @@ function validatePolicy(catalog, { object, action, effect, scope })
     if(![ "allow", "deny" ].includes(effect))
         return "effect must be allow or deny";
 
+    if(entry.levels && effect !== "deny")
+        return `area ${object} is allowed unless denied`;
+
     if(scope !== undefined && !(entry.scope === "system" ? scope === "system" : /^business::(\*|[0-9a-f]{24})$/.test(scope)))
         return `scope ${scope} does not fit area ${object}`;
 
@@ -86,12 +92,7 @@ async function evaluate(enforcer, catalog, subjects, business = null)
         result[entry.object] = {};
 
         for(let action of entry.actions)
-        {
-            let allowed = false;
-            for(let subject of subjects)
-                allowed ||= await enforcer.enforce(subject, scope, entry.object, action);
-            result[entry.object][action] = allowed;
-        }
+            result[entry.object][action] = await enforcer.isAllowedFor(subjects, scope, entry.object, action);
     }
 
     return result;
@@ -160,15 +161,6 @@ async function businessScopesOf(enforcer, subjects)
     return [ ...new Set(scopes) ].filter(scope => /^business::[0-9a-f]{24}$/.test(scope));
 }
 
-// whether one of the subjects holds a permission
-async function holdsPermission(enforcer, subjects, { scope, object, action })
-{
-    for(let subject of subjects)
-        if(await enforcer.enforce(subject, scope, object, action))
-            return true;
-    return false;
-}
-
 /**
  * throws an error with status 403 unless the requester holds all the given permissions ([ { scope, object, action } ])
  * itself, so that nobody can grant more than they may do; administrators may grant anything
@@ -181,12 +173,16 @@ async function assertMayGrant(enforcer, req, grants)
         if(await enforcer.isAdministrator(requester))
             return;
 
+    // access to documents includes their files, unless denied; so nobody can grant it who is denied some of the files
+    const highest = classificationActions.at(-1);
+    grants = [ ...grants, ...grants.filter(({ object }) => object === "documents").map(({ scope }) => ({ scope, object: CLASSIFIED_FILES, action: highest })) ];
+
     // who is denied something for a single business does not hold it for all businesses
     const businessScopes = await businessScopesOf(enforcer, requesters);
 
     for(let grant of grants)
         for(let scope of grant.scope === "business::*" ? [ grant.scope, ...businessScopes ] : [ grant.scope ])
-            if(!await holdsPermission(enforcer, requesters, { ...grant, scope }))
+            if(!await enforcer.isAllowedFor(requesters, scope, grant.object, grant.action))
                 throw Object.assign(new Error(`permissions can only be granted by someone holding them: ${grant.action} ${grant.object} (${scope})`), { statusCode: 403 });
 }
 
@@ -204,7 +200,7 @@ async function holdsPermissionsOf(enforcer, req, subject)
     for(let { scope: kind, object, actions } of await getCatalog())
         for(let scope of kind === "system" ? [ "system" ] : businessScopes)
             for(let action of actions)
-                if(await enforcer.enforce(subject, scope, object, action) && !await holdsPermission(enforcer, requesters, { scope, object, action }))
+                if(await enforcer.enforce(subject, scope, object, action) && !await enforcer.isAllowedFor(requesters, scope, object, action))
                     return false;
 
     return true;

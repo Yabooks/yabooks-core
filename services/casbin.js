@@ -1,5 +1,5 @@
 const { newEnforcer, Util } = require("casbin"), { MongoAdapter } = require("casbin-mongodb-adapter");
-const { Session } = require("../models/user.js");
+const { Session } = require("../models/user.js"), { CLASSIFIED_FILES, requiredActions } = require("./classifications.js");
 
 // subjects, scopes and the built-in administrator role as used in the policies (see casbin-allow-deny.conf):
 // - subjects are "user::<id>", "app::<id>" and "role::<id>"
@@ -51,12 +51,30 @@ async function createEnforcer()
     if(!await enforcer.hasPolicy(ADMIN_ROLE, "*", "*", "*", "allow"))
         await enforcer.addPolicy(ADMIN_ROLE, "*", "*", "*", "allow");
 
+    // files of all classifications are accessible to everybody who may access documents, unless it is denied
+    if(!await enforcer.hasPolicy("*", "*", CLASSIFIED_FILES, "*", "allow"))
+        await enforcer.addPolicy("*", "*", CLASSIFIED_FILES, "*", "allow");
+
+    // denying a classification also denies all higher ones
+    const enforce = enforcer.enforce.bind(enforcer);
+    enforcer.enforce = async (subject, scope, object, action) =>
+    {
+        if(object !== CLASSIFIED_FILES)
+            return await enforce(subject, scope, object, action);
+
+        const required = requiredActions(action);
+        for(let lower of required)
+            if(!await enforce(subject, scope, object, lower))
+                return false;
+        return required.length > 0;
+    };
+
     // policy changes are made through the primary instance, so secondary instances need to pick them up
     if(require("./config.js").isSecondaryInstance())
         setInterval(() => enforcer.loadPolicy().catch(x =>
             require("./logger.js").Logger.log("error", "could not reload permissions", x?.message || x)), 60000).unref();
 
-    for(let [ key, func ] of Object.entries({ requirePermission, isAllowed, subjectsOf, isAdministrator, businessOf }))
+    for(let [ key, func ] of Object.entries({ requirePermission, isAllowed, isAllowedFor, subjectsOf, isAdministrator, businessOf }))
         enforcer[key] = func.bind(enforcer);
 
     return enforcer;
@@ -103,13 +121,20 @@ async function subjectsOf(req)
  */
 async function isAllowed(req, action, object, business = null)
 {
-    const scope = scopeOf(business);
+    return await this.isAllowedFor(await this.subjectsOf(req), scopeOf(business), object, action);
+}
 
-    for(let subject of await this.subjectsOf(req))
-        if(await this.enforce(subject, scope, object, action))
-            return true;
+/**
+ * whether one of the subjects may perform an action on an object; access to classified files is only taken away by
+ * permissions though, so none of the subjects may be denied it: a user must not get around that by using an app
+ */
+async function isAllowedFor(subjects, scope, object, action)
+{
+    for(let subject of subjects)
+        if(await this.enforce(subject, scope, object, action) !== (object === CLASSIFIED_FILES))
+            return object !== CLASSIFIED_FILES;
 
-    return false;
+    return object === CLASSIFIED_FILES && subjects.length > 0;
 }
 
 /**

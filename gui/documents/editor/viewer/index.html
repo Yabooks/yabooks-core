@@ -29,6 +29,7 @@
                 <div v-if="pages === 0">
                     <img :src="thumbnailSrc()" style="max-width: 25%; max-height: 50%">
                     <h3>{{ file_name || $filters.translate("documents.editor.no-preview") }}</h3>
+                    <p v-if="access_denied">&#x1F512; {{ $filters.translate("documents.editor.access-denied") }}</p>
                 </div>
             </div>
             <div id="toolbar">
@@ -66,7 +67,7 @@
                     </template>
                 </button>
                 <button class="toolButton" @click="downloadDocument()" :disabled="!has_binary"
-                        :title="$filters.translate(has_binary ? 'documents.editor.download' : 'documents.editor.no-file-to-download')">
+                        :title="$filters.translate(access_denied ? 'documents.editor.access-denied' : has_binary ? 'documents.editor.download' : 'documents.editor.no-file-to-download')">
                     &#x1F4E9;
                 </button>
             </div>

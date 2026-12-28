@@ -1,4 +1,5 @@
 const mongoose = require("../services/connector.js"), path = require("node:path"), fs = require("node:fs").promises;
+const { classifications, DEFAULT_CLASSIFICATION } = require("../services/classifications.js");
 const { randomUUID: uuid } = require("crypto"), os = require("os");
 const { locksOf, assertChangeAllowed, classifyPath, PeriodLockError } = require("../services/period-lock.js");
 const { assertReferences, assertBalanced } = require("../services/document-references.js");
@@ -362,7 +363,7 @@ const Document = mongoose.model("Document", (function()
         ledger_transactions: [ LedgerTransaction ],
         cost_transactions: [ CostTransaction ],
 
-        classification: { type: String, enum: [ "top secret", "secret", "confidential", "restricted", "official" ], default: "restricted" },
+        classification: { type: String, enum: classifications, default: DEFAULT_CLASSIFICATION },
         created_by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, // may be null if document was created by an app
         last_updated_by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, // may be null if document was updated by an app
         owned_by: { type: mongoose.Schema.Types.ObjectId, ref: "App" }

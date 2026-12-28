@@ -2,7 +2,7 @@
 
 const GeneralTab = (
 {
-    props: [ "doc", "options" ],
+    props: [ "doc", "options", "mayAccessFile" ],
 
     emits: [ "file-replaced" ],
 
@@ -49,7 +49,7 @@ const GeneralTab = (
                         <div class="field-with-button">
                             <span>{{ doc.mime_type || $filters.translate("documents.editor.no-file") }}</span>
                             <input type="file" ref="fileSelector" @change="upload" hidden />
-                            <button @click="$refs.fileSelector.click()" :disabled="uploading">
+                            <button @click="$refs.fileSelector.click()" :disabled="uploading || !mayAccessFile">
                                 {{ uploading ? "…" : $filters.translate(doc.mime_type ? "documents.editor.replace" : "documents.editor.upload") }}
                             </button>
                         </div>
@@ -67,7 +67,7 @@ const GeneralTab = (
                 <tr>
                     <td>{{ $filters.translate("documents.editor.classification") }}</td>
                     <td>
-                        <select v-model="doc.classification">
+                        <select v-model="doc.classification" :disabled="!mayAccessFile" :title="mayAccessFile ? null : $filters.translate('documents.editor.access-denied')">
                             <option v-for="classification in [ 'top secret', 'secret', 'confidential', 'restricted', 'official' ]" :value="classification">
                                 {{ $filters.translate("documents.editor.classification." + classification) }}
                             </option>

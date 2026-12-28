@@ -94,6 +94,7 @@ Eine Rolle legt fest, **was** getan werden darf; **wo** sie gilt, wird bei der Z
 * Die Matrix listet alle Bereiche – *Unternehmensdaten* wie Dokumente, Hauptbuch & Salden, Sachkonten, Kostenstellen, Unternehmensprofil; *gemeinsame Daten und Verwaltung* wie Personen & Organisationen, Steuercodes, Benutzer, Einstellungen, Protokolle und vollständige Sicherungen; sowie die Bereiche installierter Apps.
 * Ein Klick auf eine Zelle wechselt zwischen *nicht gewährt*, *erlaubt* ✓ und *verboten* ✕. Neben **Lesen**, **Schreiben** und **Löschen** haben manche Bereiche **weitere Aktionen**, z. B. *verbuchen*, *Periode sperren* und *Periode entsperren* beim Hauptbuch oder *verwenden* bei YaCob KI.
 * Eine **verbotene** Berechtigung hat Vorrang vor Berechtigungen aus anderen Rollen.
+* *Dateien von Dokumenten nach Klassifizierung* ist für alle erlaubt, die auf Dokumente zugreifen dürfen, und kann nur **verboten** ✕ werden. Das Verbot einer Klassifizierung gilt auch für alle höheren, z. B. *geheim* auch für *streng geheim*. Die Datei, ihre Vorschau, ihr Vorschaubild und ihre Versionen können dann weder eingesehen noch geändert werden, und das Dokument kann weder gelöscht noch umklassifiziert werden. Seine Daten und Buchungen bleiben sichtbar, weil die Salden sonst falsch wären. Apps können immer auf die Dateien ihrer eigenen Dokumente zugreifen. Um es einem einzelnen Benutzer zu entziehen, füge eine [Ausnahme](#zugriff-zuweisen) hinzu.
 
 Verwaltungsbereiche wirken nur, wenn die Rolle für *alles* zugewiesen ist.
 
