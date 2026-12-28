@@ -23,11 +23,14 @@ app.use((req, res, next) =>
         "X-Frame-Options": "SAMEORIGIN",
         "Referrer-Policy": "same-origin"
     });
+    next();
+});
 
-    // api responses are data, never pages: content served from there (e.g. uploaded svg pictures) must not run scripts
-    if(req.path.startsWith("/api/v1/"))
-        res.set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
-
+// api responses are data, never pages: content served from there (e.g. uploaded svg pictures) must not run scripts; it is
+// mounted like the routes themselves, so that it applies to every spelling of the path they accept (e.g. /API/v1)
+app.use("/api/v1", (req, res, next) =>
+{
+    res.set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
     next();
 });
 
@@ -160,9 +163,15 @@ app.use("/api/*", jwt({ secret: app.jwt_secret, algorithms: [ "HS256" ] }), (err
             // neither jwt bearer token, nor user token cookie
             else throw "neither a valid jwt bearer token, nor a valid jwt user token cookie has been provided";
         }
+
+        // any other signed token does not authenticate anybody
+        if(!req.auth?.session_id && !req.auth?.app_id)
+            throw "the token belongs neither to a session nor to an app";
     }
     catch(x)
     {
+        delete req.auth;
+
         // allow user interface translations retrieval without being logged in
         if(isPublicTranslationRequest(req))
             return next();
@@ -176,6 +185,9 @@ app.use("/api/*", jwt({ secret: app.jwt_secret, algorithms: [ "HS256" ] }), (err
     next();
 });
 
+// some operations are left to humans, even if an agent acts for an administrator
+app.use("/api/*", require("./services/agent-restrictions.js").middleware);
+
 // requests authenticated by the session cookie must come from this site, as browsers send cookies along with requests
 // that other sites trigger (cross-site request forgery); requests with a bearer token are not affected
 app.use("/api/*", require("./services/csrf.js").middleware);
@@ -186,10 +198,15 @@ app.use("/api/*", require("./services/audit-context.js").middleware);
 // reads of a request are aborted when its client disconnects, instead of keeping the database busy for nobody
 app.use("/api/*", require("./services/query-limits.js").middleware);
 
-// tokens of sessions that no longer exist (signed out, or the user was deactivated) are not accepted anymore
-app.use("/api/*", (req, res, next) =>
+// tokens of sessions that no longer exist (signed out, or the user was deactivated) and of deleted apps are not accepted anymore
+app.use("/api/*", async (req, res, next) =>
 {
-    if(req.auth?.session_id && !require("./services/audit-context.js").getActor().user_id)
+    let revoked = req.auth?.session_id && !require("./services/audit-context.js").getActor().user_id;
+
+    try { revoked ||= req.auth?.app_id && !await require("./models/app.js").App.exists({ _id: req.auth.app_id }); }
+    catch(x) { return next(x); }
+
+    if(revoked)
     {
         // a stale cookie (e.g. left over after signing out) must not lock the user out of public translations
         if(isPublicTranslationRequest(req))

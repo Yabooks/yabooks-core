@@ -1,4 +1,5 @@
 const { User, Session, SessionHandoff } = require("../models/user.js");
+const { createCode, hashOfCode } = require("../services/one-time-code.js");
 
 module.exports = function(api)
 {
@@ -261,9 +262,10 @@ module.exports = function(api)
             if(!/^\/(?![\/\\])/.test(path))
                 return res.status(400).send({ error: "bad request", details: "path must be a page of this site" });
 
-            const handoff = await SessionHandoff.create({ user: session.user, path });
+            const code = createCode();
+            const handoff = await SessionHandoff.create({ code_hash: hashOfCode(code), user: session.user, path });
             const base = process.env.base_url || `${req.protocol}://${req.get("host")}`;
-            res.send({ url: `${base.replace(/\/$/, "")}/session-handoff/${handoff._id}`, expires_at: handoff.expires_at });
+            res.send({ url: `${base.replace(/\/$/, "")}/session-handoff/${code}`, expires_at: handoff.expires_at });
         }
         catch(x) { next(x) }
     });

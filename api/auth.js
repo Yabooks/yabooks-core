@@ -2,11 +2,13 @@ const jwt = require("jsonwebtoken");
 const { App, OAuthCode } = require("../models/app.js"), { User, Session, SessionHandoff } = require("../models/user.js");
 const { Logger } = require("../services/logger.js"), { Settings } = require("../services/settings.js");
 const { createFailureLimiter } = require("../services/rate-limit.js"), crypto = require("node:crypto");
+const { createCode, hashOfCode } = require("../services/one-time-code.js"), { oauthContextSecret } = require("../services/config.js");
 
 // failed sign-in attempts allowed within 15 minutes per account and ip address (not per account alone, so that nobody
 // can lock others out of their accounts), and per ip address
 const failuresPerAccount = createFailureLimiter(10, 15 * 60 * 1000);
 const failuresPerIp = createFailureLimiter(100, 15 * 60 * 1000);
+const handoffFailuresPerIp = createFailureLimiter(30, 15 * 60 * 1000);
 
 // compares secrets in constant time, so that response times do not tell how much of a guess was right
 const sameSecret = (a, b) => typeof a === "string" && typeof b === "string" &&
@@ -144,7 +146,7 @@ module.exports = function(api)
                 state: req.query.state
             };
 
-            res.redirect("/login/?context_token=" + jwt.sign(context, api.jwt_secret, { algorithm: "HS256", expiresIn: "15m" }));
+            res.redirect("/login/?context_token=" + jwt.sign(context, oauthContextSecret, { algorithm: "HS256", expiresIn: "15m" }));
         }
         catch(x) { next(x) }
     });
@@ -198,12 +200,19 @@ module.exports = function(api)
     {
         try
         {
-            const handoff = /^[0-9a-f]{24}$/.test(req.params.code) &&
-                await SessionHandoff.findOneAndDelete({ _id: req.params.code, expires_at: { $gt: new Date() } });
+            const blockedFor = handoffFailuresPerIp.blockedFor(req.ip);
+            if(blockedFor)
+                return res.status(429).set("Retry-After", String(blockedFor)).send("too many invalid codes, please try again later");
+
+            const code_hash = hashOfCode(req.params.code);
+            const handoff = code_hash && await SessionHandoff.findOneAndDelete({ code_hash, expires_at: { $gt: new Date() } });
             const user = handoff && await User.findOne({ _id: handoff.user, active: { $ne: false } }, "preferred_language");
 
             if(!user)
+            {
+                handoffFailuresPerIp.fail(req.ip);
                 return res.status(401).send("this code is invalid or has expired, please create a new one");
+            }
 
             const duration = 12 * 60 * 60;
             const session = new Session({ user: user._id, data: { language: user.preferred_language }, expires_at: new Date(Date.now() + duration * 1000) });
@@ -325,8 +334,12 @@ module.exports = function(api)
         try
         {
             // the user is identified by the session cookie, so that the session token never shows up in urls
-            let session = await Session.findOne({ _id: jwt.verify(String(req.cookies?.user_token), api.jwt_secret, { algorithms: [ "HS256" ] }).session_id });
-            let context = jwt.verify(String(req.query.context_token), api.jwt_secret, { algorithms: [ "HS256" ] });
+            const { session_id, app_id, agent } = jwt.verify(String(req.cookies?.user_token), api.jwt_secret, { algorithms: [ "HS256" ] });
+            if(app_id || agent)
+                throw new Error("apps and agents cannot sign in to apps");
+
+            let session = await Session.findOne({ _id: session_id });
+            let context = jwt.verify(String(req.query.context_token), oauthContextSecret, { algorithms: [ "HS256" ] });
 
             if(!session)
                 throw new Error("not signed in");
@@ -336,11 +349,12 @@ module.exports = function(api)
             if(!app?.redirect_uris?.includes(context.redirect_uri))
                 throw new Error("redirect_uri is not allowed for this client");
 
-            let code = new OAuthCode({ session: session._id, app_id: context.client_id });
+            const plainCode = createCode();
+            let code = new OAuthCode({ code_hash: hashOfCode(plainCode), session: session._id, app_id: context.client_id });
             await code.save();
 
             const target = new URL(context.redirect_uri);
-            target.searchParams.set("code", String(code._id));
+            target.searchParams.set("code", plainCode);
             if(context.state !== undefined)
                 target.searchParams.set("state", context.state);
             res.redirect(target.toString());
@@ -394,11 +408,11 @@ module.exports = function(api)
     {
         try
         {
-            const code_id = String(req.body?.code ?? req.query.code ?? "");
-            if(!/^[0-9a-f]{24}$/.test(code_id))
+            const code_hash = hashOfCode(req.body?.code ?? req.query.code);
+            if(!code_hash)
                 throw "invalid code";
 
-            let code = await OAuthCode.findOne({ _id: code_id, expires_at: { $gt: new Date() } });
+            let code = await OAuthCode.findOne({ code_hash, expires_at: { $gt: new Date() } });
             let app = code && await App.findOne({ _id: code.app_id });
 
             if(!app || !sameSecret(app.secret, req.body?.client_secret))

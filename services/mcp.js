@@ -13,6 +13,7 @@ const { tool, jsonSchema } = require("ai");
 //   "query": { "api_key": "..." },                                // query-string auth
 //   "exclude": ["deletePet"],                                     // optional operationIds
 //   "excludePaths": /^\/oauth/,                                   // optional: paths of operations to leave out
+//   "isExcluded": (method, path) => false,                        // optional: tells further operations to leave out
 //   "readOnly": false,                                            // optional: only GET ops
 //   "autoApprove": []                                             // writes that skip approval
 // }
@@ -149,7 +150,7 @@ async function getOpenApiTools(api)
         ...(api.baseUrl && { baseUrl: api.baseUrl }),
         ...(api.exclude && { excludeOperationIds: api.exclude }),
         ...(api.readOnly && { filterFn: t => t.method.toLowerCase() === "get" })
-    })).filter(def => !api.excludePaths?.test(def.pathTemplate));
+    })).filter(def => !api.excludePaths?.test(def.pathTemplate) && !api.isExcluded?.(def.method, def.pathTemplate));
 
     const tools = {};
 

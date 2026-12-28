@@ -42,7 +42,7 @@ Other AI agents that support the *Model Context Protocol* (MCP) can access YaBoo
 2. Click **Create access token**. The token is valid for 90 days and only shown once.
 3. Enter the URL and token in the agent, or use the configuration shown. The token is sent as header `Authorization: Bearer …`.
 
-> ⚠️ **Warning:** The agent acts with **your** permissions. Whether it asks before changing data depends on the agent and its settings. To revoke access, choose **Sign out on all other devices** in your profile.
+> ⚠️ **Warning:** The agent acts with **your** permissions. Whether it asks before changing data depends on the agent and its settings. Agents can neither manage apps, users and roles nor download backups. To revoke access, choose **Sign out on all other devices** in your profile.
 
 The agent has to be able to reach the server and to support custom headers; signing in by OAuth is not available.
 

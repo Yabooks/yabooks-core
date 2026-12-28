@@ -121,11 +121,13 @@ const SessionHandoff = mongoose.model("SessionHandoff", (function()
 {
     const schema = new mongoose.Schema(
     {
+        code_hash: { type: String, required: true }, // see services/one-time-code.js
         user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
         path: { type: String, required: true, match: /^\/(?![\/\\])/ }, // page of this site to open after signing in
         expires_at: { type: Date, required: true, default: () => new Date(Date.now() + 5 * 60 * 1000) }
     }, { id: false });
 
+    schema.index({ code_hash: 1 });
     schema.index({ expires_at: 1 }, { expireAfterSeconds: 0 });
     return schema;
 })());
