@@ -57,6 +57,12 @@ let app = Vue.createApp(
             return this.consolidatedLedgers.length ? this.consolidatedLedgers : this.business?.alternate_ledgers ?? [];
         },
 
+        // ledgers offered for recording consolidation entries, the ones already used for it first
+        selectableLedgers()
+        {
+            return [ ...new Set([ ...this.consolidatedLedgers, ...this.business?.alternate_ledgers ?? [] ]) ];
+        },
+
         consolidations()
         {
             return this.allConsolidations.filter(entry => entry.alternate_ledger === this.ledger);
@@ -231,7 +237,11 @@ let app = Vue.createApp(
             this.message = null;
             this.dialog = entry ?
                 { _id: entry._id, name: entry.subsidiary.name, method: entry.method, share: val(entry.share), valid_from: entry.valid_from, valid_to: entry.valid_to ?? null } :
-                { alternate_ledger: this.ledger ?? this.$filters.translate("consolidation.group"), owner: null, candidates: [], subsidiary: null, method: "full", share: 100, valid_from: this.from, valid_to: null };
+                {
+                    // the first ledger has to be chosen deliberately, as alternate ledgers may serve other purposes (e.g. taxes)
+                    alternate_ledger: this.consolidations.length ? this.ledger : this.selectableLedgers.length ? null : "",
+                    new_ledger: this.$filters.translate("consolidation.group"), owner: null, candidates: [], subsidiary: null, method: "full", share: 100, valid_from: this.from, valid_to: null
+                };
         },
 
         // offers the businesses of the chosen person or organization as subsidiary
@@ -244,7 +254,7 @@ let app = Vue.createApp(
 
         async save()
         {
-            const { _id, alternate_ledger, subsidiary, method, share, valid_from, valid_to } = this.dialog;
+            const { _id, alternate_ledger, new_ledger, subsidiary, method, share, valid_from, valid_to } = this.dialog;
             const fields = { method, share, valid_from, valid_to: valid_to || null };
             this.dialog.busy = true;
             this.dialog.error = null;
@@ -253,7 +263,7 @@ let app = Vue.createApp(
             {
                 if(_id)
                     await axios.patch(`/api/v1/consolidations/${_id}`, fields);
-                else this.ledger = (await axios.post(`/api/v1/businesses/${this.business._id}/consolidations`, { alternate_ledger, subsidiary, ...fields })).data.alternate_ledger;
+                else this.ledger = (await axios.post(`/api/v1/businesses/${this.business._id}/consolidations`, { alternate_ledger: alternate_ledger || new_ledger, subsidiary, ...fields })).data.alternate_ledger;
 
                 this.dialog = null;
                 await this.loadGroup();

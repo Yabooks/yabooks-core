@@ -44,7 +44,7 @@ With the field **Ledger** in the balances you can switch, for the same period, b
 ## Adding a Subsidiary
 Click **add subsidiary** and enter the following:
 
-*  **Consolidation ledger**: name of the alternate ledger. A business may have several consolidation ledgers, e.g. for different accounting standards.
+*  **Consolidation ledger**: the alternate ledger in which consolidation entries are recorded. Choose an existing one or **New ledger...** It cannot be changed afterwards. A business may have several consolidation ledgers, e.g. for different accounting standards.
 *  **Owner** and **subsidiary**: first search for the organization that owns the business.
 *  **Method**
    *  *Full consolidation*: 100 % of the balances are included. Record minority interests in the consolidation ledger.

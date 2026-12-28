@@ -44,7 +44,7 @@ Mit dem Feld **Buch** in den Salden wechselst du bei gleichem Zeitraum zwischen
 ## Tochterunternehmen hinzufügen
 Klicke auf **Tochterunternehmen hinzufügen** und lege Folgendes fest:
 
-*  **Konzernbuch**: Name des alternativen Buchs. Ein Unternehmen kann mehrere Konzernbücher führen, etwa für unterschiedliche Rechnungslegungsstandards.
+*  **Konzernbuch**: Das alternative Buch, in dem die Konsolidierungsbuchungen erfasst werden. Wähle ein bestehendes oder **Neues Buch...** Es kann nachträglich nicht geändert werden. Ein Unternehmen kann mehrere Konzernbücher führen, etwa für unterschiedliche Rechnungslegungsstandards.
 *  **Inhaber:in** und **Tochterunternehmen**: Suche zuerst die Organisation, der das Unternehmen gehört.
 *  **Methode**
    *  *Vollkonsolidierung*: Die Salden werden zu 100 % übernommen. Fremde Anteile buchst du im Konzernbuch.

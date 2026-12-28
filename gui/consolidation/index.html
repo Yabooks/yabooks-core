@@ -51,6 +51,10 @@
 
             <div class="container group">
                 <h1>{{ $filters.translate("consolidation.subsidiaries") }}</h1>
+                <p class="ledger" v-if="consolidations.length">
+                    &#x1F4D2; {{ $filters.translate("consolidation.ledger") }}: <b>{{ ledger }}</b>
+                    <span class="hint">{{ $filters.translate("consolidation.ledger-hint") }}</span>
+                </p>
                 <p class="hint" v-if="!consolidations.length">{{ $filters.translate("consolidation.none") }}</p>
                 <table v-else>
                     <tr>
@@ -121,9 +125,17 @@
                     <template v-if="!dialog._id">
                         <label>
                             {{ $filters.translate("consolidation.ledger") }}
-                            <input type="text" v-model="dialog.alternate_ledger" list="ledgers" required />
-                            <datalist id="ledgers"><option v-for="name in ledgers" :value="name" /></datalist>
+                            <select v-model="dialog.alternate_ledger" required>
+                                <option :value="null" disabled>{{ $filters.translate("consolidation.choose-ledger") }}</option>
+                                <option v-for="name in selectableLedgers" :value="name">{{ name }}</option>
+                                <option value="">{{ $filters.translate("consolidation.new-ledger") }}</option>
+                            </select>
                         </label>
+                        <label v-if="dialog.alternate_ledger === ''">
+                            {{ $filters.translate("consolidation.new-ledger-name") }}
+                            <input type="text" v-model="dialog.new_ledger" required />
+                        </label>
+                        <p class="hint">{{ $filters.translate("consolidation.ledger-hint") }}</p>
                         <label>
                             {{ $filters.translate("consolidation.owner") }}
                             <identity-picker v-model="dialog.owner" :placeholder="$filters.translate('consolidation.search-owner')"
@@ -136,7 +148,11 @@
                             </select>
                         </label>
                     </template>
-                    <p v-else class="modalRecord">{{ dialog.name }}</p>
+                    <template v-else>
+                        <p class="modalRecord">{{ dialog.name }}</p>
+                        <p class="modalRecord">{{ $filters.translate("consolidation.ledger") }}: <b>{{ ledger }}</b></p>
+                        <p class="modalHint">{{ $filters.translate("consolidation.ledger-fixed") }}</p>
+                    </template>
                     <label>
                         {{ $filters.translate("consolidation.method") }}
                         <select v-model="dialog.method">
