@@ -207,6 +207,8 @@ the server, or run `docker compose up -d --build`.
 
 ---
 
+After updating, `node scripts/check-data.js` lists inconsistent records stored by earlier versions, e.g. postings that do not balance. It uses the same `MONGODB_URI` as the server and only reads from the database.
+
 ## Running the tests
 
 ```bash

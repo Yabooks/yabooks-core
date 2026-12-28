@@ -1,5 +1,9 @@
 const { assertNoOperators, omit } = require("../services/sanitize.js");
 const { TaxCode } = require("../models/taxcode.js");
+const { LedgerAccount } = require("../models/account.js"), { Document } = require("../models/document.js");
+
+const isUsed = async (code) => !!(await LedgerAccount.exists({ preferred_tax_code: code }) ||
+    await Document.exists({ $or: [ { "ledger_transactions.tax_code": code }, { "ledger_transactions.tax_code_base": code } ] }));
 
 module.exports = function(api)
 {
@@ -164,7 +168,13 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "write", "tax-codes", null, res);
 
             assertNoOperators(req.body);
-            await TaxCode.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v") });
+
+            // records refer to a tax code by its code
+            const before = await TaxCode.findOne({ _id: req.params.id }, "code").lean();
+            if(before && req.body?.code !== undefined && req.body.code !== before.code && await isUsed(before.code))
+                return res.status(409).send({ error: "conflict", details: "the code of a tax code in use by a ledger account or a document cannot be changed" });
+
+            await TaxCode.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v") }, { runValidators: true });
             res.send({ success: true });
         }
         catch(x) { next(x) }
@@ -203,6 +213,10 @@ module.exports = function(api)
         try
         {
             await req.permissions.requirePermission(req, "delete", "tax-codes", null, res);
+
+            const taxCode = await TaxCode.findOne({ _id: req.params.id }, "code").lean();
+            if(taxCode && await isUsed(taxCode.code))
+                return res.status(409).send({ error: "conflict", details: "the tax code is still in use by a ledger account or a document" });
 
             await TaxCode.deleteOne({ _id: req.params.id });
             res.send({ success: true });

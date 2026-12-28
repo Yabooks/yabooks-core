@@ -184,7 +184,7 @@ module.exports = function(api)
 
             // cost centers stay within their business; operators like $set would get around that
             assertNoOperators(req.body);
-            await CostCenter.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v", "business") });
+            await CostCenter.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v", "business") }, { runValidators: true });
             res.send({ success: true });
         }
         catch(x) { next(x) }

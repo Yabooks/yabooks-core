@@ -1,6 +1,8 @@
 const { sendPicture, isPicture } = require("../services/files.js");
 const mongoose = require("mongoose");
 const { Identity, Individual, Organization, Relationship } = require("../models/identity.js");
+const { Business } = require("../models/business.js"), { User } = require("../models/user.js");
+const { LedgerAccount } = require("../models/account.js"), { Document } = require("../models/document.js");
 const { requireString } = require("../services/sanitize.js");
 
 // fields that identify a document and must not be overwritten by updates
@@ -454,7 +456,18 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "delete", "identities", null, res);
 
             const identity = await Identity.findOne({ _id: req.params.id }, "kind");
+
+            // identities that business records refer to have to be kept
+            const id = identity?._id;
+            if(id && (await Business.exists({ owner: id }) || await User.exists({ individual: id }) || await LedgerAccount.exists({ business_partner: id }) ||
+                await Document.exists({ $or: [ { business_partner: id }, { "ledger_transactions.override_business_partner": id } ] })))
+                return res.status(409).send({ error: "conflict", details: "the identity is still in use by a business, user, ledger account or document" });
+
             await Identity.deleteOne({ _id: req.params.id });
+
+            // relationships to a deleted identity would point nowhere
+            if(id)
+                await Relationship.deleteMany({ $or: [ { from: id }, { to: id } ] });
 
             // the picture of a deleted identity is personal data that must not be kept
             if(identity)

@@ -284,8 +284,9 @@ require("./models/app.js").App.startLocalApps().catch(err =>
     require("./services/logger.js").Logger.log("error", "could not start apps", err?.message || err);
 });
 
-// dispatch queued jobs to apps listening to "queue.<queue name>" events
-require("./models/queue.js").QueueJob.startDispatcher().catch(err =>
-{
-    require("./services/logger.js").Logger.log("error", "could not start queue dispatcher", err?.message || err);
-});
+// dispatch queued jobs to apps listening to "queue.<queue name>" events; secondary instances only hand over new jobs
+if(!require("./services/config.js").isSecondaryInstance())
+    require("./models/queue.js").QueueJob.startDispatcher().catch(err =>
+    {
+        require("./services/logger.js").Logger.log("error", "could not start queue dispatcher", err?.message || err);
+    });

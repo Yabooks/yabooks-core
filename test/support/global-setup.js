@@ -51,6 +51,8 @@ module.exports = async function()
     };
 
     process.env.YABOOKS_TEST_URL = baseUrl;
+    // for records that cannot be created through the API, e.g. outdated ones
+    process.env.YABOOKS_TEST_MONGO_URI = `mongodb://yabooks:yabooks@${mongoUri.host}/`;
     process.env.YABOOKS_TEST_ADMIN_TOKEN = await login("admin@yabooks.test");
     process.env.YABOOKS_TEST_NOBODY_TOKEN = await login("nobody@yabooks.test");
 };

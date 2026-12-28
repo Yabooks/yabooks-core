@@ -194,7 +194,7 @@ module.exports = function(api)
                     message: `account ${account.display_number} ${account.display_name} was used in a locked period, whose financial statements would change`,
                     account: { _id: account._id, display_number: account.display_number, display_name: account.display_name }, changed } ]);
 
-            await LedgerAccount.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v", "business") });
+            await LedgerAccount.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v", "business") }, { runValidators: true });
             res.send({ success: true });
         }
         catch(x) { next(x) }
