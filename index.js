@@ -257,6 +257,10 @@ app.use(async (err, req, res, _) =>
     if(err?.name === "ValidationError")
         statusCode = 400; // Bad Request
 
+    // the record was changed by another request at the same time
+    if(err?.name === "VersionError")
+        return void res.status(409).json({ error: "conflict", details: "the record has been changed in the meantime, please try again" });
+
     // the database aborted a read: it took too long, or the client is gone anyway
     if(require("./services/query-limits.js").isAbortedRead(err))
     {

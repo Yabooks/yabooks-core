@@ -55,6 +55,31 @@ const glSignature = (ledgerTransactions = []) =>
     return signature;
 };
 
+// fields that make up the tax reports, apart from posting date, ledger and amounts
+const TAX_FIELDS = [ "tax_code", "tax_code_base", "tax_sub_code", "tax_sub_code_base", "tax_percent", "business_partner_tax_number",
+    "alternate_currency", "alternate_currency2" ];
+const TAX_AMOUNTS = [ "amount", "alternate_currency_amount", "alternate_currency2_amount" ];
+
+/**
+ * everything tax reports show of a set of ledger transactions: a map from posting date, ledger and tax fields to the sums
+ * of the amounts in all currencies, as text; ledger transactions without tax code are left out
+ */
+const taxSignature = (ledgerTransactions) =>
+{
+    const sums = new Map();
+    for(let tx of ledgerTransactions ?? [])
+    {
+        if(![ "tax_code", "tax_code_base" ].some(field => tx[field]))
+            continue;
+
+        const values = TAX_FIELDS.map(field => field === "tax_percent" ? parseFloat(tx[field]?.toString() ?? "") || 0 : tx[field] || "");
+        const key = JSON.stringify([ toDay(tx.posting_date), tx.alternate_ledger || "", ...values ]);
+        const sum = sums.get(key) ?? TAX_AMOUNTS.map(() => 0);
+        sums.set(key, sum.map((total, i) => total + toCents(tx[TAX_AMOUNTS[i]])));
+    }
+    return new Map([ ...sums ].filter(([ , sum ]) => sum.some(cents => cents !== 0)).map(([ key, sum ]) => [ key, sum.join("|") ]));
+};
+
 const formatEntry = (key, cents) => `${key}|${(cents / 100).toFixed(2)}`;
 
 class PeriodLockError extends Error
@@ -137,10 +162,20 @@ const assertChangeAllowed = async (before, after, getLocks) =>
     if(removed.length || added.length)
         throw new PeriodLockError(`the GL signature of a posted document cannot be changed for a locked period:` +
             (removed.length ? ` removed ${removed.join(", ")}` : "") + (added.length ? ` added ${added.join(", ")}` : ""));
+
+    // tax reports of a locked period have been filed, so they must not change either
+    const lockedTax = (transactions) => new Map([ ...taxSignature(transactions) ].filter(([ key ]) =>
+    {
+        const [ day, ledger ] = JSON.parse(key), lockedUntil = lockedUntilOf(locks, ledger);
+        return lockedUntil && (!day || day <= lockedUntil);
+    }));
+    const taxBefore = lockedTax(before.ledger_transactions), taxAfter = lockedTax(after.ledger_transactions);
+    if(taxBefore.size !== taxAfter.size || [ ...taxBefore ].some(([ key, sums ]) => taxAfter.get(key) !== sums))
+        throw new PeriodLockError("tax codes, tax rates, tax numbers and foreign currency amounts of a posted document cannot be changed for a locked period");
 };
 
 // fields of a ledger transaction that make up the GL signature
-const GL_FIELDS = [ "posting_date", "account", "amount", "alternate_ledger" ];
+const GL_FIELDS = [ "posting_date", "account", "amount", "alternate_ledger", ...TAX_FIELDS, ...TAX_AMOUNTS ];
 
 // classifies an update path of a document: "whole" if it replaces posted, business or all ledger transactions,
 // "partial" if it partially alters the GL signature relevant parts of ledger transactions, null if irrelevant

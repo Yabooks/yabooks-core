@@ -282,6 +282,12 @@ const generalLedgerQuery = (business, alternate_ledger) =>
 const toDay = (date) => !date ? null : date instanceof Date ? date.toISOString().slice(0, 10) : new Date(date.split("Z")[0] + "Z").toISOString().slice(0, 10);
 const toCents = (amount) => Math.round(parseFloat(amount?.toString() ?? "0") * 100);
 const fromCents = (cents) => mongoose.Types.Decimal128.fromString((cents / 100).toFixed(2));
+const negate = (amount) => // exact, as foreign currencies may have more than two decimal places
+{
+    const text = amount?.toString();
+    return !text || !parseFloat(text) ? amount : mongoose.Types.Decimal128.fromString(text.startsWith("-") ? text.slice(1) : `-${text}`);
+};
+const monthRegex = /^\d{4}-(0[1-9]|1[0-2])$/;
 const lastDayOfMonth = (year, month) => new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10); // month 1-12
 
 // the day until which a ledger of the business is locked (the default ledger if none is given) or null; posting dates must lie after it
@@ -307,12 +313,24 @@ const getCancelationRelatedIds = async (business, ids) =>
     return ids.map(id => id.toString()).filter(id => related.has(id));
 };
 
-// ids of ledger transactions of a business referencing one of the given ledger transactions by accrual_of
+// ids of ledger transactions of a business referencing one of the given ledger transactions by accrual_of, except canceled ones
 const getAccruals = async (business, ids) =>
 {
     const docs = await Document.find({ business, "ledger_transactions.accrual_of": { $in: ids } }, "ledger_transactions");
     const idSet = new Set(ids.map(id => id.toString()));
-    return docs.flatMap(doc => doc.ledger_transactions.filter(tx => tx.accrual_of && idSet.has(tx.accrual_of.toString())).map(tx => tx._id.toString()));
+    const accruals = docs.flatMap(doc => doc.ledger_transactions.filter(tx => tx.accrual_of && idSet.has(tx.accrual_of.toString())).map(tx => tx._id.toString()));
+    const canceled = new Set(await getCancelationRelatedIds(business, accruals));
+    return accruals.filter(id => !canceled.has(id));
+};
+
+// what is left of a ledger transaction, in cents: its amount less what it settles itself, and plus what others settle of it
+const getOpenCents = async (business, tx) =>
+{
+    const docs = await Document.find({ business, posted: true, "ledger_transactions.open_item_allocations.ledger_transaction": tx._id }, "ledger_transactions").lean();
+    const allocatedByOthers = docs.flatMap(doc => doc.ledger_transactions).flatMap(other => other.open_item_allocations ?? [])
+        .filter(allocation => tx._id.equals(allocation.ledger_transaction));
+    const sum = (allocations) => allocations.reduce((total, { amount }) => total + toCents(amount), 0);
+    return toCents(tx.amount) - sum(tx.open_item_allocations ?? []) + sum(allocatedByOthers);
 };
 
 module.exports = function(api)
@@ -925,21 +943,31 @@ module.exports = function(api)
                 return res.status(400).send({ error: `posting date must be after ${lockedUntil} (${tx.alternate_ledger ? `ledger ${tx.alternate_ledger}` : "business"} is locked until then)` });
 
             // the whole posting (same day and ledger) is reversed, as a single ledger transaction cannot be reversed on its own
-            const posting = doc.ledger_transactions.filter(other => toDay(other.posting_date) === toDay(tx.posting_date) &&
+            const sameDay = doc.ledger_transactions.filter(other => toDay(other.posting_date) === toDay(tx.posting_date) &&
                 (other.alternate_ledger ?? null) === (tx.alternate_ledger ?? null));
+            const canceled = new Set(await getCancelationRelatedIds(doc.business, sameDay.map(other => other._id)));
+
+            // cancelations of other postings may have been posted on the same day, they are left as they are
+            const posting = sameDay.filter(other => !canceled.has(other._id.toString()));
             const postingIds = posting.map(other => other._id.toString());
 
-            if((await getCancelationRelatedIds(doc.business, postingIds)).length)
+            if(canceled.has(tx._id.toString()))
                 return res.status(400).send({ error: "posting was already canceled or is a cancelation itself" });
             if((await getAccruals(doc.business, postingIds)).some(id => !postingIds.includes(id)))
                 return res.status(400).send({ error: "posting was accrued; cancel its accruals first" });
 
             const cancelations = posting.map(original =>
             {
-                const { _id, deduplication_key: _key, open_item_allocations: _allocations, posting_date: _date, amount, ...fields } = original.toObject({ getters: false });
-                const reversedAmount = fromCents(-toCents(amount));
-                return { ...fields, posting_date, amount: reversedAmount,
-                    open_item_allocations: [ { ledger_transaction: original._id, type: "cancelation", amount: reversedAmount } ] };
+                const { _id, deduplication_key: _key, open_item_allocations, posting_date: _date, amount, ...fields } = original.toObject({ getters: false });
+                for(let field of [ "alternate_currency_amount", "alternate_currency2_amount" ])
+                    if(fields[field] !== undefined)
+                        fields[field] = negate(fields[field]);
+
+                // what the original settled (e.g. a paid invoice) is open again, only the rest is settled with the original itself
+                const reopened = (open_item_allocations ?? []).map(({ ledger_transaction, type, amount }) => ({ ledger_transaction, type, amount: negate(amount) }));
+                const rest = -toCents(amount) - reopened.reduce((total, allocation) => total + toCents(allocation.amount), 0);
+                return { ...fields, posting_date, amount: fromCents(-toCents(amount)),
+                    open_item_allocations: [ ...reopened, { ledger_transaction: original._id, type: "cancelation", amount: fromCents(rest) } ] };
             });
 
             doc.ledger_transactions.push(...cancelations);
@@ -1009,7 +1037,7 @@ module.exports = function(api)
             const { account, from, to } = req.body ?? {};
             if(!doc.posted)
                 return res.status(400).send({ error: "document is not posted" });
-            if(!/^\d{4}-\d{2}$/.test(from ?? "") || !/^\d{4}-\d{2}$/.test(to ?? "") || from >= to)
+            if(!monthRegex.test(from ?? "") || !monthRegex.test(to ?? "") || from >= to)
                 return res.status(400).send({ error: "from and to must be months (YYYY-MM), to at least one month after from" });
             if(!mongoose.isValidObjectId(account))
                 return res.status(400).send({ error: "account is required" });
@@ -1030,13 +1058,14 @@ module.exports = function(api)
             if((await getCancelationRelatedIds(doc.business, [ tx._id ])).length)
                 return res.status(400).send({ error: "ledger transaction was canceled or is a cancelation itself" });
 
+            const [ [ fromYear, fromMonth ], [ toYear, toMonth ] ] = [ from, to ].map(month => month.split("-").map(Number));
+            if((toYear - fromYear) * 12 + toMonth - fromMonth >= 600)
+                return res.status(400).send({ error: "period is too long" });
+
             // last days of the months within the period
             const monthEnds = [];
             for(let [ year, month ] = from.split("-").map(Number); `${year}-${String(month).padStart(2, "0")}` <= to; month == 12 ? (year++, month = 1) : month++)
                 monthEnds.push(lastDayOfMonth(year, month));
-
-            if(monthEnds.length > 600)
-                return res.status(400).send({ error: "period is too long" });
 
             const lockedUntil = await getLockedUntil(doc.business, tx.alternate_ledger);
             const originalDay = toDay(tx.posting_date);
@@ -1123,7 +1152,7 @@ module.exports = function(api)
             if(!doc || !tx)
                 return res.status(404).send({ error: "not found" });
 
-            const { account, posting_date, amount = tx.amount } = req.body ?? {};
+            const { account, posting_date, amount } = req.body ?? {};
             if(!doc.posted)
                 return res.status(400).send({ error: "document is not posted" });
             if(!/^\d{4}-\d{2}-\d{2}$/.test(posting_date ?? "") || isNaN(new Date(posting_date)))
@@ -1141,9 +1170,14 @@ module.exports = function(api)
             if(lockedUntil && posting_date <= lockedUntil)
                 return res.status(400).send({ error: `posting date must be after ${lockedUntil} (${tx.alternate_ledger ? `ledger ${tx.alternate_ledger}` : "business"} is locked until then)` });
 
-            const cents = toCents(amount);
+            // no more than what is left can be transferred, e.g. of an invoice that is partially paid or was transferred before
+            const openCents = await getOpenCents(doc.business, tx), cents = toCents(amount?.$numberDecimal ?? amount ?? openCents / 100);
+            if(!openCents)
+                return res.status(400).send({ error: "nothing of the ledger transaction is left to be transferred" });
             if(!cents)
                 return res.status(400).send({ error: "amount must be a number other than zero" });
+            if(Math.sign(cents) !== Math.sign(openCents) || Math.abs(cents) > Math.abs(openCents))
+                return res.status(400).send({ error: `amount must not exceed what is left of the ledger transaction (${(openCents / 100).toFixed(2)})` });
 
             // the record on the original account settles the transferred one, the record on the target account continues it
             const common = { posting_date, alternate_ledger: tx.alternate_ledger, text: tx.text,

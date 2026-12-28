@@ -24,7 +24,7 @@ const LedgerAccount = mongoose.model("LedgerAccount", (function()
         preferred_tax_percent: mongoose.Schema.Types.Decimal128,
         default_cost_center: { type: mongoose.Schema.Types.ObjectId, ref: "CostCenter", required: false }, // null if not a cost transaction
 
-        business_partner: { type: mongoose.Schema.Types.ObjectId, ref: "Business", required: false },
+        business_partner: { type: mongoose.Schema.Types.ObjectId, ref: "Identity", required: false },
         tax_number: String,
         credit_card_number_ending: String, // four digits, to be used with a credit card clearing account
         iban: String, // to be used with a bank account
