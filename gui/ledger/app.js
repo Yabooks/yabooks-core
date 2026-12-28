@@ -2,6 +2,8 @@
 
 // alternate ledger whose records are shown in addition to those of the default ledger, null for the default ledger only
 const shownLedger = new URLSearchParams(self.location.search).get("ledger");
+// whether the records of all businesses of a group are shown (see the consolidated balances); ledger is the consolidation ledger then
+const isConsolidated = !!shownLedger && new URLSearchParams(self.location.search).has("consolidated");
 const ledgerParam = shownLedger ? `&ledger=${encodeURIComponent(shownLedger)}` : ""; // keeps it when following links
 
 let app = Vue.createApp(
@@ -10,6 +12,9 @@ let app = Vue.createApp(
     {
         return {
             records: [],
+            total: 0, // number of records available, of which only a page is loaded
+            isConsolidated,
+            businesses: [], // of the group, if consolidated: { business, name, factor }
             tax_codes: [],
             error: null,
             session: null,
@@ -47,11 +52,33 @@ let app = Vue.createApp(
     {
         async loadRecords()
         {
-            let business = await getSelectedBusinessId();
-            const params = new URLSearchParams(self.location.search);
+            const business = await this.getBusinessId(), params = new URLSearchParams(self.location.search);
             params.delete("ledger"); // part of the path, all others are filters
-            let res = await axios.get(`/api/v1/businesses/${business}/general-ledger${shownLedger ? `/${encodeURIComponent(shownLedger)}` : ""}?${params}`);
+
+            if(isConsolidated)
+            {
+                params.delete("consolidated");
+                params.delete("business");
+                if(!params.has("limit"))
+                    params.set("limit", 1000);
+            }
+
+            const path = isConsolidated ? "consolidated-ledger" : "general-ledger";
+            const res = await axios.get(`/api/v1/businesses/${business}/${path}${shownLedger ? `/${encodeURIComponent(shownLedger)}` : ""}?${params}`);
             this.records = res.data.data;
+            this.total = res.data.total;
+            this.businesses = res.data.businesses ?? [];
+        },
+
+        // business of the page: the one of the url (e.g. a subsidiary, coming from the records of a group), else the selected one
+        async getBusinessId()
+        {
+            return new URLSearchParams(self.location.search).get("business") || await getSelectedBusinessId();
+        },
+
+        businessName(id)
+        {
+            return this.businesses.find(({ business }) => business === id)?.name;
         },
 
         toggleMenu(record, event)
@@ -90,7 +117,7 @@ let app = Vue.createApp(
 
         async loadBusinessSettings()
         {
-            const business = await getSelectedBusinessId();
+            const business = await this.getBusinessId();
             const [ businessRes, accountsRes ] = await Promise.all([
                 axios.get(`/api/v1/businesses/${business}`),
                 axios.get(`/api/v1/businesses/${business}/ledger-accounts?tags=accruals`)
@@ -145,7 +172,7 @@ let app = Vue.createApp(
             this.menu = null;
             await this.loadBusinessSettings();
 
-            const business = await getSelectedBusinessId();
+            const business = await this.getBusinessId();
             const accounts = (await axios.get(`/api/v1/businesses/${business}/ledger-accounts?limit=10000`)).data.data;
             this.transfer_accounts = accounts.filter(account => account._id !== record.account._id);
 
@@ -242,17 +269,17 @@ let app = Vue.createApp(
             return { code: tax_code, description: tax_code };
         },
 
-        async goToAccount(id, business_partner_id = null)
+        async goToAccount(record, id = record.account._id, business_partner_id = null)
         {
-            let url = `/ledger/?business=${await getSelectedBusinessId()}&account._id=${id}${ledgerParam}`;
+            let url = `/ledger/?business=${record.business ?? await this.getBusinessId()}&account._id=${id}${ledgerParam}`;
             if(business_partner_id)
                 url += `&business_partner._id=${business_partner_id}`;
             self.location = url;
         },
 
-        async goToDocument(id)
+        async goToDocument(record)
         {
-            self.location = `/ledger/?business=${await getSelectedBusinessId()}&document_id=${id}${ledgerParam}`;
+            self.location = `/ledger/?business=${record.business ?? await this.getBusinessId()}&document_id=${record.document_id}${ledgerParam}`;
         },
 
         // general ledger query for the ledger transactions connected to a record by a tag, or null if the tag is no link:
@@ -282,7 +309,7 @@ let app = Vue.createApp(
         {
             const q = this.getTagQuery(record, tag);
             if(q)
-                self.location = `/ledger/?business=${await getSelectedBusinessId()}&q=${encodeURIComponent(JSON.stringify(q))}${ledgerParam}`;
+                self.location = `/ledger/?business=${record.business ?? await this.getBusinessId()}&q=${encodeURIComponent(JSON.stringify(q))}${ledgerParam}`;
         },
 
         async goToAsset(id)

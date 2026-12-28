@@ -1,5 +1,6 @@
 const { Business } = require("../models/business.js"), { Consolidation } = require("../models/consolidation.js");
-const { Document, calendarDayParameter } = require("../models/document.js");
+const { Document, calendarDayParameter, toCalendarDay } = require("../models/document.js"), { LedgerAccount } = require("../models/account.js");
+const { generalLedgerQuery } = require("./ledger-general.js");
 const { toDay, locksOf, lockedUntilOf } = require("../services/period-lock.js"), { requireConfirmation } = require("../services/confirmation.js");
 const { resolveSubsidiaries, countUnpostedDocuments, ensureConsolidationLedger, setLedgerLock, planLocks, applyLocks,
     unlockWarnings, consolidatedBalancesPipeline } = require("../services/consolidation.js");
@@ -85,6 +86,49 @@ const describeBusinesses = async (req, ids) =>
 
 // calendar day of a query or body parameter as "YYYY-MM-DD"; responds with 400 if invalid
 const dayParameter = (value, name) => toDay(calendarDayParameter(value, name));
+
+// businesses taking part in the consolidated balances of the business and ledger a request is about, within the period given
+// by the query parameters from and until; responds with an error unless the general ledgers of all of them may be read
+const resolveGroup = async (req, res) =>
+{
+    const { id, alternate_ledger } = req.params;
+    await req.permissions.requirePermission(req, "read", "general-ledger", id, res);
+
+    const from = req.query.from ? dayParameter(req.query.from, "from") : null;
+    const until = req.query.until ? dayParameter(req.query.until, "until") : toDay(new Date());
+    if(from && from > until)
+        throw badRequest("from must not be after until", { code: "invalid-period" });
+    req.query.from = req.query.until = undefined; // these are no filters
+
+    const parent = await Business.findOne({ _id: id }, "name default_currency alternate_ledgers").lean();
+    if(!parent || !parent.alternate_ledgers?.includes(alternate_ledger) && !await Consolidation.exists({ parent: id, alternate_ledger }))
+    {
+        res.status(404).send({ error: "not found" });
+        throw "handled";
+    }
+
+    const members = [
+        { business: String(parent._id), parent: null, method: null, share: null, factor: 1, start: null, end: until, ended: false, included: true },
+        ...await resolveSubsidiaries(id, alternate_ledger, until)
+    ];
+    const included = members.filter(member => member.included);
+
+    for(let member of included)
+        if(!await req.permissions.isAllowed(req, "read", "general-ledger", member.business))
+        {
+            res.status(403).send({ error: "permission denied", details: "read general-ledger is required for all consolidated subsidiaries", code: "general-ledger-not-readable" });
+            throw "handled";
+        }
+
+    const businesses = new Map((await Business.find({ _id: { $in: members.map(member => member.business) } }, "name default_currency").lean())
+        .map(business => [ String(business._id), business ]));
+    const currencies = new Set(included.map(member => businesses.get(member.business)?.default_currency));
+    if(currencies.size > 1)
+        throw badRequest(`businesses with different currencies cannot be consolidated yet (${[ ...currencies ].join(", ")})`,
+            { code: "different-currencies", currencies: [ ...currencies ] });
+
+    return { from, until, parent, members, included, businesses };
+};
 
 module.exports = function(api)
 {
@@ -591,35 +635,8 @@ module.exports = function(api)
     {
         try
         {
-            const { id, alternate_ledger } = req.params;
-            await req.permissions.requirePermission(req, "read", "general-ledger", id, res);
-
-            const from = req.query.from ? dayParameter(req.query.from, "from") : null;
-            const until = req.query.until ? dayParameter(req.query.until, "until") : toDay(new Date());
-            if(from && from > until)
-                throw badRequest("from must not be after until", { code: "invalid-period" });
-            req.query.from = req.query.until = undefined; // these are no filters
-
-            const parent = await Business.findOne({ _id: id }, "name default_currency alternate_ledgers").lean();
-            if(!parent || !parent.alternate_ledgers?.includes(alternate_ledger) && !await Consolidation.exists({ parent: id, alternate_ledger }))
-                return res.status(404).send({ error: "not found" });
-
-            const members = [
-                { business: String(parent._id), parent: null, method: null, share: null, factor: 1, start: null, end: until, ended: false, included: true },
-                ...await resolveSubsidiaries(id, alternate_ledger, until)
-            ];
-            const included = members.filter(member => member.included);
-
-            for(let member of included)
-                if(!await req.permissions.isAllowed(req, "read", "general-ledger", member.business))
-                    return res.status(403).send({ error: "permission denied", details: "read general-ledger is required for all consolidated subsidiaries", code: "general-ledger-not-readable" });
-
-            const businesses = new Map((await Business.find({ _id: { $in: members.map(member => member.business) } }, "name default_currency").lean())
-                .map(business => [ String(business._id), business ]));
-            const currencies = new Set(included.map(member => businesses.get(member.business)?.default_currency));
-            if(currencies.size > 1)
-                throw badRequest(`businesses with different currencies cannot be consolidated yet (${[ ...currencies ].join(", ")})`,
-                    { code: "different-currencies", currencies: [ ...currencies ] });
+            const { alternate_ledger } = req.params;
+            const { from, parent, members, included, businesses } = await resolveGroup(req, res);
 
             // a truncated list would not add up, so all accounts are returned unless a limit is requested
             if(!req.query.limit)
@@ -654,6 +671,112 @@ module.exports = function(api)
                 ...result, currency: parent.default_currency, warnings,
                 businesses: members.map(({ ended: _ended, ...member }) => ({ ...member,
                     name: (member.included ? businesses : described).get(member.business)?.name }))
+            });
+        }
+        catch(x) { next(x) }
+    });
+
+    /**
+     * @openapi
+     * /api/v1/businesses/{id}/consolidated-ledger/{alternate_ledger}:
+     *   get:
+     *     summary: Get the ledger transactions behind the consolidated balances
+     *     description: >-
+     *       Lists the posted ledger transactions of the default ledger and the consolidation ledger of the parent business and all
+     *       subsidiaries included, for the same businesses and days as the consolidated balances (figures for the period, without
+     *       those from before). Amounts are the ones posted; those of a proportionally consolidated business have to be
+     *       multiplied by its factor. Supports filtering and pagination like the general ledger.
+     *     tags:
+     *       - consolidation
+     *     parameters:
+     *       - in: path
+     *         name: id
+     *         required: true
+     *         schema: { type: string }
+     *         description: ID of the parent business
+     *       - in: path
+     *         name: alternate_ledger
+     *         required: true
+     *         schema: { type: string }
+     *         description: Name of the consolidation ledger
+     *       - in: query
+     *         name: display_number
+     *         schema: { type: string }
+     *         description: Only accounts with this number, as returned by the consolidated balances (group_display_number, or display_number if empty)
+     *       - in: query
+     *         name: type
+     *         schema: { type: string, enum: [ assets, liabilities, equity, revenues, expenses, oci ] }
+     *         description: Only accounts of this type
+     *       - in: query
+     *         name: from
+     *         schema: { type: string, format: date }
+     *       - in: query
+     *         name: until
+     *         schema: { type: string, format: date }
+     *         description: End date, today by default; also determines the subsidiaries to include
+     *     responses:
+     *       200:
+     *         description: Ledger transactions
+     *         content:
+     *           application/json:
+     *             schema:
+     *               type: object
+     *               allOf:
+     *                 - $ref: '#/components/schemas/PaginatedResponse'
+     *                 - properties:
+     *                     data:
+     *                       type: array
+     *                       items:
+     *                         $ref: '#/components/schemas/GeneralLedgerEntry'
+     *                     businesses:
+     *                       type: array
+     *                       items:
+     *                         type: object
+     *                         properties:
+     *                           business: { type: string }
+     *                           name: { type: string }
+     *                           factor: { type: number }
+     *       403:
+     *         description: The general ledger of one of the businesses may not be read
+     *         content:
+     *           application/json:
+     *             schema:
+     *               $ref: '#/components/schemas/ConsolidationError'
+     *       404:
+     *         description: The business has no such alternate ledger
+     */
+    api.get("/api/v1/businesses/:id/consolidated-ledger/:alternate_ledger", async (req, res, next) =>
+    {
+        try
+        {
+            const { from, included, businesses } = await resolveGroup(req, res);
+            const ids = included.map(member => new req.ObjectId(member.business));
+
+            const { display_number, type } = req.query;
+            req.query.display_number = req.query.type = undefined; // these are no filters of the entries
+            for(let value of [ display_number, type ])
+                if(value !== undefined && typeof value !== "string")
+                    throw badRequest("display_number and type must be strings");
+
+            const { pipeline, options } = generalLedgerQuery({ $in: ids }, req.params.alternate_ledger);
+            if(display_number !== undefined || type !== undefined)
+            {
+                const accounts = await LedgerAccount.find({ business: { $in: ids }, ...(type !== undefined && { type }), ...(display_number !== undefined && { $or: [
+                    { group_display_number: display_number },
+                    { group_display_number: { $in: [ null, "" ] }, display_number }
+                ] }) }, "_id").lean();
+                const account = { $in: accounts.map(({ _id }) => _id) };
+                pipeline.unshift({ $match: { "ledger_transactions.account": account } }); // only documents using the accounts
+                pipeline.push({ $match: { account } });
+            }
+
+            // the same days as in the balances: from joining the group until leaving it
+            pipeline.push({ $match: { $or: included.map(({ business, start, end }) => ({ business: new req.ObjectId(business), posting_date: {
+                ...(from && { $gte: toCalendarDay(start && start > from ? start : from) }), $lte: toCalendarDay(end) } })) } });
+
+            res.send({
+                ...await req.paginatedAggregatePipelineWithFilters(Document, pipeline, options),
+                businesses: included.map(({ business, factor }) => ({ business, factor, name: businesses.get(business)?.name }))
             });
         }
         catch(x) { next(x) }

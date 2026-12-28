@@ -5,12 +5,11 @@ Wähle das Mutterunternehmen aus, öffne **Salden** und wechsle beim Feld **Buch
 
 Für jedes Konto siehst du
 
-*  den Saldo **je Unternehmen**,
 *  die **Summe** der Einzelsalden,
 *  die **Konsolidierung**, also alle Buchungen im Konzernbuch, und
 *  den **Konzernsaldo** als Ergebnis daraus.
 
-Sollsalden sind positiv, Habensalden negativ dargestellt. Die Salden werden bei jedem Aufruf neu berechnet. Bilanzkonten zeigen den Stand am Ende des Zeitraums, Erfolgskonten nur die Bewegungen innerhalb des Zeitraums.
+Mit 📋 öffnest du die Buchungen eines Kontos im gewählten Zeitraum, und zwar über alle einbezogenen Unternehmen. Vermögen und Aufwendungen sind bei einem Sollsaldo positiv; Eigenkapital, Fremdkapital und Erträge bei einem Habensaldo. Die Salden werden bei jedem Aufruf neu berechnet. Bilanzkonten zeigen den Stand am Ende des Zeitraums, Erfolgskonten nur die Bewegungen innerhalb des Zeitraums.
 
 ## Das Konzernbuch
 Konsolidierungsbuchungen werden in einem *alternativen Buch* erfasst, zum Beispiel `Konzern`. Der Einzelabschluss bleibt dadurch unverändert.

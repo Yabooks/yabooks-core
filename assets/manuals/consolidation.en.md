@@ -5,12 +5,11 @@ Select the parent business, open **Balances** and switch the field **Ledger** to
 
 For each account you see
 
-*  the balance **per business**,
 *  the **total** of these balances,
 *  the **consolidation**, i.e. everything recorded in the consolidation ledger, and
 *  the resulting balance of the **group**.
 
-Debit balances are positive, credit balances are negative. The balances are calculated anew each time. Balance sheet accounts show the balance at the end of the period, revenue and expense accounts only show the movements within the period.
+Click 📋 to open the transactions of an account in the selected period across all businesses included. Assets and expenses are positive if they have a debit balance; equity, liabilities and revenues are positive if they have a credit balance. The balances are calculated anew each time. Balance sheet accounts show the balance at the end of the period, revenue and expense accounts only show the movements within the period.
 
 ## The Consolidation Ledger
 Consolidation entries are recorded in an *alternate ledger*, for example `Group`, so that the financial statements of the single business remain unchanged.

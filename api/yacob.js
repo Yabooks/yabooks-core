@@ -77,7 +77,7 @@ const TOOL_INSTRUCTIONS = `You have tools that call the YaBooks ERP API on behal
 - GET /api/v1/businesses/{id}/general-ledger-balances only counts posted documents. With \`from\`, \`balance_before\` is the opening balance and \`balance\` the movement in the period;
   the closing balance is their sum. Use \`until\` for the period end. Revenue and expense accounts are period figures: query them for the fiscal year in question
   (the fiscal year ends on the business's closing_month / closing_day_of_month; if unset, assume the calendar year). Balance sheet accounts (assets, liabilities, equity) are cumulative.
-- Consolidated (group) balances come from GET /api/v1/businesses/{id}/consolidated-balances/{alternate_ledger} of the parent business. Never add up balances of several businesses yourself.
+- Consolidated (group) balances come from GET /api/v1/businesses/{id}/consolidated-balances/{alternate_ledger} of the parent business, the transactions behind them from GET /api/v1/businesses/{id}/consolidated-ledger/{alternate_ledger}. Never add up balances of several businesses yourself.
 - Alternate ledgers (e.g. local GAAP vs. IFRS) are separate; only use the {alternate_ledger} endpoints when the user asks for that ledger.
 
 ## Acting

@@ -96,27 +96,31 @@
                 <p v-for="warning in warnings">&#x26A0;&#xFE0F; {{ describe(warning) }}</p>
             </div>
 
-            <div v-if="consolidations.length && balances.length" class="container consolidated" :class="{ loading }">
-                <table>
-                    <template v-for="type in accountTypes" :key="type">
-                        <tr class="type">
-                            <th>{{ $filters.translate("accounts.types." + type) }}</th>
-                            <th v-for="member in members" class="amount">{{ member.name }}</th>
+            <template v-if="consolidations.length && balances.length">
+                <div v-for="type in accountTypes" :key="type" class="container accounts consolidated" :class="{ loading }">
+                    <h1>{{ $filters.translate("accounts.types." + type) }}</h1>
+                    <table>
+                        <tr>
+                            <th></th>
                             <th class="amount">{{ $filters.translate("consolidation.total") }}</th>
                             <th class="amount">{{ $filters.translate("consolidation.adjustments") }}</th>
                             <th class="amount">{{ $filters.translate("consolidation.group") }}</th>
+                            <th class="actions">
+                                <span class="info" :title="$filters.translate('consolidation.sign-hint')">&#x2139;&#xFE0F;</span>
+                            </th>
                         </tr>
                         <tr v-for="row in rowsOf(type)" :class="{ sum: row.sum }" :key="row.label">
-                            <td :title="row.accounts">{{ row.label }}</td>
-                            <td v-for="member in members" class="amount">{{ format(row.members[member.business]) }}</td>
+                            <td>{{ row.label }}</td>
                             <td class="amount">{{ format(row.total) }}</td>
                             <td class="amount">{{ format(row.adjustments) }}</td>
-                            <td class="amount group-amount">{{ format(row.balance) }}</td>
+                            <td class="amount">{{ format(row.balance) }}</td>
+                            <td class="actions">
+                                <button v-if="row.display_number" @click="showLedgerRecords(row)" :title="$filters.translate('balances.show-records')">&#x1F4CB;</button>
+                            </td>
                         </tr>
-                    </template>
-                </table>
-                <p class="hint">{{ $filters.translate("consolidation.sign-hint") }}</p>
-            </div>
+                    </table>
+                </div>
+            </template>
             <p class="hint" v-else-if="consolidations.length && !loading && !error">{{ $filters.translate("balances.none") }}</p>
 
             <div v-if="dialog" class="modalShadow" @click.self="dialog = null">

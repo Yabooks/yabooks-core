@@ -32,7 +32,6 @@ let app = Vue.createApp(
             ledger: null, // selected consolidation ledger
             allConsolidations: [], // of all consolidation ledgers
             balances: [],
-            members: [], // businesses included in the balances, the parent first
             warnings: [],
             currency: "EUR",
             lockDate: null,
@@ -159,7 +158,6 @@ let app = Vue.createApp(
                     return;
 
                 this.balances = data.data;
-                this.members = data.businesses.filter(member => member.included);
                 this.warnings = data.warnings;
                 this.currency = data.currency;
                 this.error = null;
@@ -179,19 +177,14 @@ let app = Vue.createApp(
             }
         },
 
-        // sums up figures of rows per business, in total, of the consolidation ledger and consolidated; fields are the suffixes
-        // of the figures to add: "" for the period, "_before" for the time before
-        summarize(rows, suffixes)
+        // sums up the figures of rows; suffixes are those of the fields to add: "" for the period, "_before" for the time before
+        summarize(rows, suffixes = [ "" ])
         {
-            const result = { members: {}, total: 0, adjustments: 0, balance: 0 };
+            const result = { total: 0, adjustments: 0, balance: 0 };
             for(let row of rows)
-                for(let suffix of suffixes)
-                {
-                    for(let field of [ "total", "adjustments", "balance" ])
+                for(let field in result)
+                    for(let suffix of suffixes)
                         result[field] += val(row[field + suffix]);
-                    for(let share of row.businesses)
-                        result.members[share.business] = (result.members[share.business] ?? 0) + val(share["balance" + suffix]);
-                }
             return result;
         },
 
@@ -200,33 +193,33 @@ let app = Vue.createApp(
         {
             const isResult = (row) => [ "revenues", "expenses" ].includes(row.type);
             const suffixes = isResult({ type }) ? [ "" ] : [ "", "_before" ]; // balance sheet accounts are cumulative
-            const accounts = this.balances.filter(row => row.type === type), results = this.balances.filter(isResult);
+            const results = this.balances.filter(isResult);
 
-            const rows = accounts.map(row => ({
-                label: `${row.display_number} ${row.display_name}`,
-                accounts: row.businesses.map(share => `${this.members.find(member => member.business === share.business)?.name}: ` +
-                    share.accounts.map(account => `${account.display_number} ${account.display_name}`).join(", ")).join("\n"),
+            const rows = this.balances.filter(row => row.type === type).map(row => ({
+                label: `${row.display_number} ${row.display_name}`, display_number: row.display_number, type,
                 ...this.summarize([ row ], suffixes)
             }));
 
             if(type === "equity")
                 rows.push(
-                    { label: this.$filters.translate("consolidation.result-of-period"), ...this.summarize(results, [ "" ]) },
+                    { label: this.$filters.translate("consolidation.result-of-period"), ...this.summarize(results) },
                     { label: this.$filters.translate("consolidation.result-carried-forward"), ...this.summarize(results, [ "_before" ]) });
 
-            const sum = { members: {}, total: 0, adjustments: 0, balance: 0 };
-            for(let row of rows)
-            {
-                for(let field of [ "total", "adjustments", "balance" ])
-                    sum[field] += row[field];
-                for(let [ business, amount ] of Object.entries(row.members))
-                    sum.members[business] = (sum.members[business] ?? 0) + amount;
-            }
+            rows.push({ label: this.$filters.translate("consolidation.sum"), sum: true, ...this.summarize(rows) });
 
-            return [ ...rows, { label: this.$filters.translate("consolidation.sum"), sum: true, ...sum } ];
+            // amounts are positive for debit, so types usually having a credit balance are inverted
+            const sign = [ "assets", "expenses" ].includes(type) ? 1 : -1;
+            return rows.map(row => ({ ...row, total: sign * row.total, adjustments: sign * row.adjustments, balance: sign * row.balance }));
         },
 
-        // signed amount (positive is debit), empty if zero
+        // transactions of an account in all businesses of the group, for the same period as the balances
+        showLedgerRecords({ display_number, type })
+        {
+            self.location = `/ledger/?${new URLSearchParams({ consolidated: 1, business: this.business._id, ledger: this.ledger,
+                display_number, type, from: this.from, until: this.until })}`;
+        },
+
+        // amount with currency, empty if zero
         format(amount)
         {
             return Math.abs(amount ?? 0) < .005 ? "" : this.$filters.formatNumber(amount, this.currency);
