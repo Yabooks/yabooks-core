@@ -244,18 +244,21 @@ module.exports = function(api)
 
             // slow down guessing of passwords and authenticator codes
             const ipKey = req.ip, accountKey = `${email.trim().toLowerCase()}|${ipKey}`;
-            const blockedFor = Math.max(failuresPerAccount.blockedFor(accountKey), failuresPerIp.blockedFor(ipKey));
+            const blockedFor = failuresPerIp.blockedFor(ipKey) || failuresPerAccount.attempt(accountKey);
             if(blockedFor)
                 return res.status(429).set("Retry-After", String(blockedFor))
                     .send({ error: "too many requests", error_description: "too many failed sign-in attempts, try again later" });
 
-            const user = await User.findOne({ email });
-            const unauthorized = () =>
+            // the attempt counts as failed until proven otherwise, as further ones may arrive while this one is checked
+            failuresPerIp.fail(ipKey);
+            const notFailed = () =>
             {
-                failuresPerAccount.fail(accountKey);
-                failuresPerIp.fail(ipKey);
-                return res.status(401).send({ error: "unauthorized", error_description: "invalid user credentials provided" });
+                failuresPerAccount.release(accountKey);
+                failuresPerIp.release(ipKey);
             };
+
+            const user = await User.findOne({ email });
+            const unauthorized = () => res.status(401).send({ error: "unauthorized", error_description: "invalid user credentials provided" });
 
             if(!user || !user?.auth_type)
                 return unauthorized();
@@ -265,11 +268,17 @@ module.exports = function(api)
                     return unauthorized();
 
             if(user.active === false)
+            {
+                notFailed();
                 return res.status(403).send({ error: "forbidden", error_description: "user is deactivated" });
+            }
 
             if(user.auth_type === "authenticator" || user.auth_type === "password-authenticator")
                 if(!authenticator_token)
+                {
+                    notFailed();
                     return res.status(412).send({ error: "authenticator token missing" });
+                }
                 else if(!user.verifyAuthenticatorToken(authenticator_token))
                     return unauthorized();
 
@@ -277,6 +286,7 @@ module.exports = function(api)
                 return res.status(501).send({ error: "not implemented", error_description: `type ${user.auth_type}` });
 
             failuresPerAccount.reset(accountKey);
+            failuresPerIp.release(ipKey);
 
             // sessions are removed by the database once their token has expired
             const duration = Settings.get("session_duration");

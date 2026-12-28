@@ -45,13 +45,21 @@ const toRolePolicies = (catalog, role_id, permissions) =>
     }));
 };
 
-// the permissions role policies grant once the role is assigned for everything, which those defining them must hold
-const grantsOfRolePolicies = (catalog, policies) => policies
-    .filter(([ , , , , effect ]) => effect === "allow")
+// the permissions role policies grant (or with effect "deny", take away) once the role is assigned for everything; those
+// adding such grants or lifting such denials must hold them
+const grantsOfRolePolicies = (catalog, policies, ofEffect = "allow") => policies
+    .filter(([ , , , , effect ]) => effect === ofEffect)
     .map(([ , , object, action ]) => ({ scope: catalog.find(entry => entry.object === object)?.scope === "system" ? "system" : "business::*", object, action }));
 
 // id of the user of the request's session, if any
 const ownUserId = async (req) => req.auth?.session_id ? (await Session.findOne({ _id: req.auth.session_id }, "user").lean())?.user : undefined;
+
+// rules that are not among the others
+const without = (rules, others) =>
+{
+    const keys = new Set(others.map(rule => rule.join("\n")));
+    return rules.filter(rule => !keys.has(rule.join("\n")));
+};
 
 const uniqueRules = (rules) => [ ...new Map(rules.map(rule => [ rule.join("\n"), rule ])).values() ];
 
@@ -390,8 +398,11 @@ module.exports = function(api)
                 const catalog = await getCatalog(), policies = toRolePolicies(catalog, role._id, req.body.permissions);
 
                 // permissions added to a role are granted to everyone holding it
-                const existing = new Set((await req.permissions.getFilteredPolicy(0, subjectOfRole(role._id))).map(rule => rule.join("\n")));
-                await assertMayGrant(req.permissions, req, grantsOfRolePolicies(catalog, policies.filter(rule => !existing.has(rule.join("\n")))));
+                const before = await req.permissions.getFilteredPolicy(0, subjectOfRole(role._id));
+                await assertMayGrant(req.permissions, req, [
+                    ...grantsOfRolePolicies(catalog, without(policies, before)),
+                    ...grantsOfRolePolicies(catalog, without(before, policies), "deny")
+                ]);
 
                 await req.permissions.removeFilteredPolicy(0, subjectOfRole(role._id));
                 if(policies.length)
@@ -435,6 +446,10 @@ module.exports = function(api)
             const role = req.params.id !== "admin" && await Role.findOne({ _id: req.params.id });
             if(!role)
                 return res.status(404).send({ error: "not found" });
+
+            // denials of the role are lifted for everyone holding it
+            await assertMayGrant(req.permissions, req, grantsOfRolePolicies(await getCatalog(),
+                await req.permissions.getFilteredPolicy(0, subjectOfRole(role._id)), "deny"));
 
             await req.permissions.removeFilteredPolicy(0, subjectOfRole(role._id));
             await req.permissions.removeFilteredGroupingPolicy(1, subjectOfRole(role._id));
@@ -614,15 +629,20 @@ module.exports = function(api)
                     return res.status(409).send({ error: "conflict", details: "the last active administrator cannot lose the administrator role" });
             }
 
-            // newly granted roles and exceptions may only grant what the requester may do itself
-            const beforeRules = new Set(before.map(rule => rule.join("\n")));
-            const beforePolicies = new Set((await req.permissions.getFilteredPolicy(0, subject)).map(rule => rule.join("\n")));
+            // newly granted roles and exceptions may only grant what the requester may do itself; lifting a denial, directly
+            // or by withdrawing a role containing it, is a grant as well
+            const beforePolicies = await req.permissions.getFilteredPolicy(0, subject);
             const grants = [];
-            for(let [ , role, scope ] of groupingRules.filter(rule => !beforeRules.has(rule.join("\n")) && rule[1] !== ADMIN_ROLE))
-                grants.push(...await roleGrants(req.permissions, catalog, role.replace(/^role::/, ""), scope));
-            for(let [ , scope, object, action, effect ] of policies.filter(rule => !beforePolicies.has(rule.join("\n"))))
-                if(effect === "allow")
-                    grants.push({ scope, object, action });
+            for(let [ effect, rules, exceptionRules ] of [
+                [ "allow", without(groupingRules, before), without(policies, beforePolicies) ],
+                [ "deny", without(before, groupingRules), without(beforePolicies, policies) ] ])
+            {
+                for(let [ , role, scope ] of rules.filter(([ , role ]) => role !== ADMIN_ROLE))
+                    grants.push(...await roleGrants(req.permissions, catalog, role.replace(/^role::/, ""), scope, effect));
+                for(let [ , scope, object, action, eft ] of exceptionRules)
+                    if(eft === effect && catalog.some(entry => entry.object === object)) // areas of deleted apps do not matter anymore
+                        grants.push({ scope, object, action });
+            }
             await assertMayGrant(req.permissions, req, grants);
 
             await req.permissions.removeFilteredGroupingPolicy(0, subject);
