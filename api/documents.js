@@ -19,6 +19,27 @@ const openPdf = async (bytes) =>
     return await pdfjsLib.getDocument({ data: new Uint8Array(bytes), standardFontDataUrl, cMapUrl, cMapPacked: true }).promise;
 };
 
+// annotations of a pdf page other than drawings (e.g. links and form fields), without the popups belonging to drawings
+const otherAnnotations = (page) =>
+{
+    const { context } = page.doc, valueOf = (ref, key) => context.lookup(ref)?.get?.(PDFName.of(key));
+    const isDrawing = (ref) => String(valueOf(ref, "Subtype")) === "/Ink";
+    return (page.node.Annots()?.asArray() ?? []).filter(ref =>
+        !isDrawing(ref) && !(String(valueOf(ref, "Subtype")) === "/Popup" && isDrawing(valueOf(ref, "Parent"))));
+};
+
+// executes a statement on a sqlite database file and returns its rows, or the result of running it
+const executeSql = async (filename, sql, { rows, mode }) =>
+{
+    const db = await sqlite.open({ filename, driver: sqlite3.Database, ...(mode ? { mode } : {}) });
+    try
+    {
+        db.getDatabaseInstance().configure("limit", sqlite3.LIMIT_ATTACHED, 0); // no other databases at all
+        return await db[rows ? "all" : "run"](sql);
+    }
+    finally { await db.close(); }
+};
+
 // requests for the configuration databases of apps that are being answered, by app id
 const appConfigRequests = new Map();
 
@@ -611,7 +632,7 @@ module.exports = function(api)
             const versions = await DocumentVersion.aggregate([
                 { $match: { document: new req.ObjectId(req.params.id) } },
                 { $sort: { createdAt: -1, _id: -1 } },
-                { $project: { createdAt: 1, mime_type: 1, invalidated_by: 1, size: { $ifNull: [ { $binarySize: "$bytes" }, 0 ] } } }
+                { $project: { createdAt: 1, mime_type: 1, invalidated_by: 1, size: { $ifNull: [ "$size", { $binarySize: "$bytes" }, 0 ] } } }
             ]);
 
             await DocumentVersion.populate(versions, { path: "invalidated_by", select: "email" });
@@ -671,7 +692,7 @@ module.exports = function(api)
 
             res.header("content-type", version.mime_type || doc?.mime_type || "application/octet-stream")
                 .header("content-disposition", attachment(doc?.name ?? String(version._id)))
-                .send(version.bytes?.buffer ?? version.bytes ?? Buffer.alloc(0));
+                .send(await DocumentVersion.read(version));
         }
         catch(x) { next(x) }
     });
@@ -682,7 +703,7 @@ module.exports = function(api)
      *   delete:
      *     summary: Delete an archived version of a document
      *     description: >-
-     *       Permanently deletes a previous version of the document's binary content. The current version cannot be deleted this way.
+     *       Permanently deletes a previous version of the document's binary content. The current version cannot be deleted this way, and neither can versions of a posted document.
      *     tags:
      *       - documents
      *     parameters:
@@ -721,9 +742,13 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "delete", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            const result = req.ObjectId.isValid(req.params.version)
-                ? await DocumentVersion.deleteOne({ _id: req.params.version, document: req.params.id }) : null;
-            if(!result?.deletedCount)
+            // versions tell how the receipt of a posting was changed
+            if(await Document.exists({ _id: req.params.id, posted: true }))
+                return res.status(409).send({ error: "conflict", details: "versions of a posted document cannot be deleted" });
+
+            const deleted = req.ObjectId.isValid(req.params.version) &&
+                await DocumentVersion.deleteCompletely({ _id: req.params.version, document: req.params.id });
+            if(!deleted)
                 return res.status(404).send({ error: "not found" });
 
             res.send({ success: true });
@@ -1081,7 +1106,7 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "write", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            const doc = await Document.findOne({ _id: req.params.id }, [ "mime_type" ]);
+            const doc = await Document.findOne({ _id: req.params.id }, [ "mime_type", "posted" ]);
 
             if(!doc)
                 res.status(404).send({ error: "not found" });
@@ -1102,7 +1127,7 @@ module.exports = function(api)
                 for(let i = 0; i < Math.min(pdf.getPageCount(), req.body.length); ++i) // pages
                 {
                     const page = pdf.getPage(i);
-                    let annotations = /*page.node.get("Annots")?.array ||*/ []; // overwrite existing annotations
+                    const annotations = otherAnnotations(page); // only drawings are replaced
 
                     for(const stroke of req.body[i])
                     {
@@ -1132,7 +1157,10 @@ module.exports = function(api)
                     page.node.set(PDFName.of("Annots"), pdfArray);
                 }
 
-                await Document.overwriteCurrentVersion(doc._id, await pdf.save());
+                const bytes = await pdf.save();
+                if(doc.posted) // receipts of postings must not change without a trace
+                    await Document.archiveBeforeAnnotation(doc._id);
+                await Document.overwriteCurrentVersion(doc._id, bytes);
                 res.status(204).send();
             }
 
@@ -1208,7 +1236,7 @@ module.exports = function(api)
             catch(x)
             {
                 if(versionId)
-                    await DocumentVersion.deleteOne({ _id: versionId }).catch(() => {});
+                    await DocumentVersion.deleteCompletely({ _id: versionId }).catch(() => {});
                 throw x;
             }
 
@@ -1216,7 +1244,7 @@ module.exports = function(api)
             catch(x) {}
 
             // the archived versions are kept only until the deletion succeeded, they would otherwise be retained forever
-            try { await DocumentVersion.deleteMany({ document: req.params.id }); }
+            try { await DocumentVersion.deleteCompletely({ document: req.params.id }); }
             catch(x) { Logger.log("error", `could not delete versions of deleted document ${req.params.id}`, x?.message || x); }
 
             // links to the deleted document would point nowhere
@@ -1394,7 +1422,7 @@ module.exports = function(api)
             else
             {
                 await req.permissions.requirePermission(req, "write", "documents", await req.permissions.businessOf(Document, req.params.id), res);
-                doc = await Document.findOne({ _id: req.params.id }, [ "mime_type" ]);
+                doc = await Document.findOne({ _id: req.params.id }, [ "mime_type", "posted" ]);
             }
 
             if(req.get("content-type") !== "application/sql")
@@ -1415,13 +1443,19 @@ module.exports = function(api)
             if(sqlWritingOtherFiles(sql))
                 return void res.status(403).send({ error: "forbidden", error_description: "attaching databases, vacuuming into files and loading extensions is not allowed" });
 
-            let db = await sqlite.open({ filename: Document.getStorageLocation(req.params.id), driver: sqlite3.Database });
-            try
-            {
-                db.getDatabaseInstance().configure("limit", sqlite3.LIMIT_ATTACHED, 0); // no other databases at all
-                res.json(await db[req.query.results === "true" ? "all" : "run"](sql));
-            }
-            finally { await db.close(); }
+            const filename = Document.getStorageLocation(req.params.id), rows = req.query.results === "true";
+
+            // a posted document is only changed after archiving it, so it is opened for reading first to see if that suffices
+            if(doc.posted)
+                try { return void res.json(await executeSql(filename, sql, { rows, mode: sqlite3.OPEN_READONLY })); }
+                catch(x)
+                {
+                    if(![ "SQLITE_READONLY", "SQLITE_CANTOPEN" ].includes(x?.code))
+                        throw x;
+                    await Document.archiveCurrentVersion(req.params.id);
+                }
+
+            res.json(await executeSql(filename, sql, { rows }));
         }
         catch(x)
         {

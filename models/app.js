@@ -285,7 +285,7 @@ App.deleteDocumentsOfDeletedApp = async function(app_id)
             if(x?.code != "ENOENT")
                 Logger.log("error", `could not delete binary of document ${id}`, x?.message || x);
         });
-        await DocumentVersion.deleteMany({ document: id }).catch(x => Logger.log("error", `could not delete versions of document ${id}`, x?.message || x));
+        await DocumentVersion.deleteCompletely({ document: id }).catch(x => Logger.log("error", `could not delete versions of document ${id}`, x?.message || x));
         await DocumentLink.deleteMany({ $or: [ { from: id }, { to: id } ] }).catch(() => {});
         await Comment.deleteMany({ referenced_entity: "Document", referenced_id: id }).catch(() => {});
     };

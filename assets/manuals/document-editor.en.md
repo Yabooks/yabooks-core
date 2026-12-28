@@ -139,8 +139,8 @@ Links are saved immediately. Click ✕ to remove a link.
 
 ![Versions tab](screenshots/en/document-versions.jpg)
 
-When the file of a document is replaced, the previous file is archived as a version. The list shows when and by whom (user or app) each version was replaced, its file type and size.
-Versions can be downloaded or deleted; this takes effect immediately.
+When the file of a document is replaced, the previous file is archived as a version. If the document is posted, this also applies before drawing on it. The list shows when and by whom (user or app) each version was replaced, its file type and size.
+Versions can be downloaded or deleted; this takes effect immediately. Versions of a posted document cannot be deleted.
 
 ## Comments
 
