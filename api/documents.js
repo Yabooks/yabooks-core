@@ -19,6 +19,9 @@ const openPdf = async (bytes) =>
     return await pdfjsLib.getDocument({ data: new Uint8Array(bytes), standardFontDataUrl, cMapUrl, cMapPacked: true }).promise;
 };
 
+// requests for the configuration databases of apps that are being answered, by app id
+const appConfigRequests = new Map();
+
 // sql statements that would make sqlite write to other files than the document's database
 const sqlWritingOtherFiles = (sql) =>
 {
@@ -1365,11 +1368,17 @@ module.exports = function(api)
                 };
 
                 const findOrCreate = () => Document.findOneAndUpdate(criteria, {}, { upsert: true, returnDocument: "after" });
-                doc = await findOrCreate().catch(x =>
-                {
-                    if(x?.code !== 11000) throw x;
-                    return findOrCreate(); // has been created by a concurrent request in the meantime
-                });
+
+                // concurrent requests of an app wait for each other, as the unique index may still be missing after the
+                // server was started; other instances are only kept from creating a second one by that index
+                const key = String(req.auth.app_id);
+                if(!appConfigRequests.has(key))
+                    appConfigRequests.set(key, findOrCreate().catch(x =>
+                    {
+                        if(x?.code !== 11000) throw x;
+                        return findOrCreate(); // has been created by another instance in the meantime
+                    }).finally(() => appConfigRequests.delete(key)));
+                doc = await appConfigRequests.get(key);
                 req.params.id = doc._id;
             }
 
