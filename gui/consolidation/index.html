@@ -70,7 +70,7 @@
                         <td>{{ $filters.translate("consolidation.method." + entry.method) }}</td>
                         <td class="amount">{{ $filters.number(entry.share) }} %</td>
                         <td>{{ $filters.formatDate(entry.valid_from + "T00:00") }}</td>
-                        <td>{{ entry.valid_to ? $filters.formatDate(entry.valid_to + "T00:00") : "" }}</td>
+                        <td>{{ entry.valid_to ? $filters.formatDate(entry.valid_to + "T00:00") : "---" }}</td>
                         <td class="actions">
                             <button @click="edit(entry)" :title="$filters.translate('consolidation.edit')">&#x270F;&#xFE0F;</button>
                             <button class="delete" @click="remove(entry)" :title="$filters.translate('consolidation.delete')">&#x1F5D1;&#xFE0F;</button>
@@ -80,7 +80,7 @@
                 <div class="group-actions">
                     <button class="primary" @click="edit(null)" :disabled="!business">+ {{ $filters.translate("consolidation.add") }}</button>
                     <form v-if="consolidations.length" @submit.prevent="setLock(lockDate)">
-                        <label>
+                        <label :title="$filters.translate('consolidation.lock-hint')">
                             &#x1F512; {{ $filters.translate("consolidation.locked-until") }}
                             <input type="date" v-model="lockDate" required />
                         </label>
@@ -88,7 +88,6 @@
                         <button type="button" v-if="lockedUntil" @click="setLock(null)">{{ $filters.translate("consolidation.unlock") }}</button>
                     </form>
                 </div>
-                <p class="hint" v-if="consolidations.length">{{ $filters.translate("consolidation.lock-hint") }}</p>
                 <p class="success" v-if="message">{{ message }}</p>
             </div>
 
