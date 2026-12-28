@@ -1,5 +1,6 @@
 const { Document, DocumentVersion, DocumentLink } = require("../models/document.js"), { App } = require("../models/app.js"), { Logger } = require("../services/logger.js");
 const { Comment } = require("../models/comment.js");
+const { accessFields, mayAccessFile, requireFileAccess, hideThumbnailStages } = require("../services/classifications.js");
 const fs = require("node:fs").promises, sqlite = require("sqlite"), sqlite3 = require("sqlite3");
 const pdfjsLibPromise = import("pdfjs-dist/legacy/build/pdf.mjs"), { createCanvas, loadImage } = require("@napi-rs/canvas"), { PDFDocument, PDFArray, PDFName } = require("pdf-lib");
 const standardFontDataUrl = require("path").dirname(require.resolve("pdfjs-dist/standard_fonts/FoxitFixed.pfb")) + "/";
@@ -165,7 +166,8 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "documents", req.params.id, res);
 
             res.send(await req.paginatedAggregatePipelineWithFilters(Document, [
-                { $match: { business: new req.ObjectId(req.params.id) } }
+                { $match: { business: new req.ObjectId(req.params.id) } },
+                ...await hideThumbnailStages(req, req.params.id) // could be read out by filters otherwise
             ], { hiddenFields: [ "thumbnail" ] })); // not by a $project, which would prevent sorting by an index
         }
         catch(x) { next(x) }
@@ -226,6 +228,7 @@ module.exports = function(api)
 
             res.json(await Document.aggregate([
                 { $match: { business: new req.ObjectId(req.params.id) } },
+                ...await hideThumbnailStages(req, req.params.id),
                 ...req.body
             ]));
         }
@@ -397,7 +400,7 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "write", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            let doc = await Document.findOne({ _id: req.params.id }, "owned_by business posted __v");
+            let doc = await Document.findOne({ _id: req.params.id }, "owned_by business posted classification mime_type __v");
             if(!doc)
                 return res.status(404).send({ error: "not found" });
 
@@ -410,6 +413,13 @@ module.exports = function(api)
 
             if(body.owned_by !== undefined && !mayChangeOwner(req, doc.owned_by, body.owned_by))
                 return res.status(403).send({ error: "permission denied", details: "the owner of a document can only be changed by the app itself" });
+
+            // who may not access the file can neither change it nor gain access, e.g. by lowering the classification or moving
+            // the document to a business without such a restriction
+            const changesAccess = Object.keys(body).some(key => key.split(".")[0] === "thumbnail" ||
+                ([ ...accessFields, "mime_type" ].includes(key) && String(body[key] ?? "") !== String(doc[key] ?? "")));
+            if(changesAccess)
+                await requireFileAccess(req, doc, res);
 
             // moving a document to another business requires permission to write documents there as well
             const movesBusiness = body.business !== undefined && String(body.business) !== String(doc.business);
@@ -452,6 +462,8 @@ module.exports = function(api)
      * /api/v1/documents/{id}/binary:
      *   get:
      *     summary: Download the binary content of a document
+     *     description: >-
+     *       Refused with 403 if access to files of the document's classification or a lower one is denied (area `classified-files`), except for apps owning the document; the same applies to all other operations on the file.
      *     tags:
      *       - documents
      *     parameters:
@@ -481,7 +493,9 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "read", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            let doc = await Document.findOne({ _id: req.params.id }, [ "name", "mime_type" ]);
+            let doc = await Document.findOne({ _id: req.params.id }, [ "name", "mime_type", ...accessFields ]);
+            if(doc)
+                await requireFileAccess(req, doc, res);
 
             if(!doc)
                 res.status(404).send({ error: "not found" });
@@ -548,6 +562,8 @@ module.exports = function(api)
             let doc = await Document.findOne({ _id: req.params.id });
             if(!doc)
                 return res.status(404).send({ error: "not found" });
+
+            await requireFileAccess(req, doc, res);
 
             if(!req.rawBody?.length)
                 return res.status(400).send({ error: "bad request", details: "no file content provided" });
@@ -688,7 +704,8 @@ module.exports = function(api)
                 return res.status(404).send({ error: "not found" });
 
             // versions archived before their mime type was recorded fall back to the one of the document
-            const doc = await Document.findOne({ _id: req.params.id }, [ "name", "mime_type" ]).lean();
+            const doc = await Document.findOne({ _id: req.params.id }, [ "name", "mime_type", ...accessFields ]).lean();
+            await requireFileAccess(req, doc ?? {}, res);
 
             res.header("content-type", version.mime_type || doc?.mime_type || "application/octet-stream")
                 .header("content-disposition", attachment(doc?.name ?? String(version._id)))
@@ -743,7 +760,10 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "delete", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
             // versions tell how the receipt of a posting was changed
-            if(await Document.exists({ _id: req.params.id, posted: true }))
+            const doc = await Document.findOne({ _id: req.params.id }, [ "posted", ...accessFields ]);
+            if(doc)
+                await requireFileAccess(req, doc, res);
+            if(doc?.posted)
                 return res.status(409).send({ error: "conflict", details: "versions of a posted document cannot be deleted" });
 
             const deleted = req.ObjectId.isValid(req.params.version) &&
@@ -793,9 +813,13 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "read", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            let doc = await Document.findOne({ _id: req.params.id }, [ "name", "thumbnail" ]);
+            let doc = await Document.findOne({ _id: req.params.id }, [ "name", "thumbnail", ...accessFields ]);
             if(!doc)
                 return res.status(404).send({ error: "not found" });
+
+            // only the generic file icon is shown
+            if(!await mayAccessFile(req, doc))
+                doc.thumbnail = null;
 
             if(doc.thumbnail && doc.thumbnail.length < 67) // assume unicode emoji
             {
@@ -882,14 +906,17 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "read", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            const doc = await Document.findOne({ _id: req.params.id }, [ "name", "mime_type" ]);
+            const doc = await Document.findOne({ _id: req.params.id }, [ "name", "mime_type", ...accessFields ]);
 
             if(!doc)
                 return res.status(404).send({ error: "not found" });
 
             const has_binary = await Document.hasCurrentVersion(doc._id);
 
-            if(!has_binary)
+            if(!await mayAccessFile(req, doc))
+                res.json({ name: doc.name, mime_type: doc.mime_type, has_binary, access_denied: true, annotations_supported: false, pages: 0 });
+
+            else if(!has_binary)
                 res.json({ name: doc.name, mime_type: doc.mime_type, has_binary, annotations_supported: false, pages: 0 });
 
             else if(doc.mime_type == "application/pdf")
@@ -1001,10 +1028,11 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "read", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            const doc = await Document.findOne({ _id: req.params.id }, [ "mime_type" ]);
+            const doc = await Document.findOne({ _id: req.params.id }, [ "mime_type", ...accessFields ]);
 
             if(!doc)
                 return res.status(404).send({ error: "not found" });
+            await requireFileAccess(req, doc, res);
 
             // render PDF document page to image preview
             if(doc.mime_type == "application/pdf")
@@ -1106,7 +1134,9 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "write", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            const doc = await Document.findOne({ _id: req.params.id }, [ "mime_type", "posted" ]);
+            const doc = await Document.findOne({ _id: req.params.id }, [ "mime_type", "posted", ...accessFields ]);
+            if(doc)
+                await requireFileAccess(req, doc, res);
 
             if(!doc)
                 res.status(404).send({ error: "not found" });
@@ -1219,9 +1249,10 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "delete", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            let doc = await Document.findOne({ _id: req.params.id }, "owned_by business posted");
+            let doc = await Document.findOne({ _id: req.params.id }, "owned_by business posted classification");
             if(!doc)
                 return res.status(404).send({ error: "not found" });
+            await requireFileAccess(req, doc, res);
 
             // deleting a posted document removes its records from the general ledger
             if(doc.posted)
@@ -1308,7 +1339,10 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "read", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            let doc = await Document.findOne({ _id: req.params.id }, "owned_by");
+            let doc = await Document.findOne({ _id: req.params.id }, "owned_by business classification");
+            if(doc)
+                await requireFileAccess(req, doc, res); // the editor of an app shows the file
+
             let editor_url = await App.getWebhook("document.editor", doc.owned_by);
 
             if(!/^(https?:\/\/|\/(?!\/))/i.test(editor_url))
@@ -1422,7 +1456,9 @@ module.exports = function(api)
             else
             {
                 await req.permissions.requirePermission(req, "write", "documents", await req.permissions.businessOf(Document, req.params.id), res);
-                doc = await Document.findOne({ _id: req.params.id }, [ "mime_type", "posted" ]);
+                doc = await Document.findOne({ _id: req.params.id }, [ "mime_type", "posted", ...accessFields ]);
+                if(doc)
+                    await requireFileAccess(req, doc, res);
             }
 
             if(req.get("content-type") !== "application/sql")

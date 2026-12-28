@@ -93,13 +93,14 @@ const AccessDrawer = (
                                 <span v-else></span>
                             </template>
                         </div>
+                        <p class="hint" v-if="newExceptionEntry?.levels">{{ $filters.translate("settings.roles.classification-hint") }}</p>
                         <p class="hint" v-if="!access.exceptions.length">{{ $filters.translate("settings.access.no-exceptions") }}</p>
                         <div class="add" v-if="mayWritePermissions">
                             <select id="access-new-exception-effect" v-model="newException.effect">
-                                <option value="allow">{{ $filters.translate("settings.access.effect.allow") }}</option>
+                                <option value="allow" :disabled="newExceptionEntry?.levels">{{ $filters.translate("settings.access.effect.allow") }}</option>
                                 <option value="deny">{{ $filters.translate("settings.access.effect.deny") }}</option>
                             </select>
-                            <select id="access-new-exception-object" v-model="newException.object" @change="newException.action = ''; newException.scope = newExceptionEntry?.scope === 'system' ? 'system' : 'business::*'">
+                            <select id="access-new-exception-object" v-model="newException.object" @change="newException.action = ''; if(newExceptionEntry?.levels) newException.effect = 'deny'; newException.scope = newExceptionEntry?.scope === 'system' ? 'system' : 'business::*'">
                                 <option v-for="entry in $settings.catalog" :value="entry.object">{{ $settings.areaLabel(entry.object) }}</option>
                             </select>
                             <select id="access-new-exception-action" v-model="newException.action" :disabled="!newExceptionEntry">
@@ -266,6 +267,10 @@ const AccessDrawer = (
             {
                 const params = this.effectiveBusiness ? { business: this.effectiveBusiness } : {};
                 this.effective = (await axios.get(`/api/v1/${this.kind}/${this.subject._id}/effective-permissions`, { params })).data;
+
+                // files are only accessible along with documents
+                if(!this.effective.documents?.read && !this.effective.documents?.write)
+                    delete this.effective["classified-files"];
             }
             catch(x) { this.$settings.alertError(x); }
         },

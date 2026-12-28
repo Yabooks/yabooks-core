@@ -43,7 +43,7 @@ Die Werkzeugleiste unter der Vorschau bietet:
 | **Belegname** | Ein sprechender Name. |
 | **Datei** | Der Dateityp der angehängten Datei. **hochladen** fügt eine Datei hinzu, **ersetzen** ersetzt sie – die bisherige Datei bleibt als [Version](#versionen) erhalten. |
 | **Link** | Eine optionale Webadresse zum Beleg, z. B. in einem Webshop. **öffnen** öffnet sie. |
-| **Klassifizierung** | Vertraulichkeit: *offiziell*, *eingeschränkt* (Standard), *vertraulich*, *geheim* oder *streng geheim*. |
+| **Klassifizierung** | Vertraulichkeit: *offiziell*, *eingeschränkt* (Standard), *vertraulich*, *geheim* oder *streng geheim*. Der Zugriff auf die Datei kann ab einer Klassifizierung [verboten](settings.de#rollen) werden. |
 | **Schlagwörter** | Freie Stichwörter zum Suchen und Filtern. |
 | **Geschäftspartner** | Kunde, Lieferant oder andere Person bzw. Organisation, zu der der Beleg gehört. Tippe einen Namen, um zu suchen. |
 

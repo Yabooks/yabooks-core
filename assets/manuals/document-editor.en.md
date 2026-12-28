@@ -43,7 +43,7 @@ The toolbar below the preview offers:
 | **Document Name** | A descriptive name. |
 | **File** | The file type of the attached file. **upload** adds a file, **replace** replaces it – the previous file is kept as a [version](#versions). |
 | **Link** | An optional web address related to the document, e.g. in a web shop. **open** opens it. |
-| **Classification** | Confidentiality: *official*, *restricted* (default), *confidential*, *secret* or *top secret*. |
+| **Classification** | Confidentiality: *official*, *restricted* (default), *confidential*, *secret* or *top secret*. Access to the file can be [denied](settings.en#roles) from a classification upwards. |
 | **Tags** | Free keywords for searching and filtering. |
 | **Business Partner** | The customer, supplier or other person or organization the document belongs to. Start typing a name to search. |
 

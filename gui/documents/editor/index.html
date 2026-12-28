@@ -59,7 +59,7 @@
                 </div>
                 <template v-else>
                     <div class="tab" v-if="tab === 'general'">
-                        <general-tab :doc="doc" :options="options" @file-replaced="previewVersion++"></general-tab>
+                        <general-tab :doc="doc" :options="options" :may-access-file="mayAccessFile" @file-replaced="previewVersion++"></general-tab>
                     </div>
                     <div class="tab" v-if="tab === 'financial'">
                         <financial-tab :doc="doc" :options="options"></financial-tab>
@@ -74,7 +74,7 @@
                         <links-tab :doc="doc"></links-tab>
                     </div>
                     <div class="tab" v-if="tab === 'versions'">
-                        <versions-tab :doc="doc"></versions-tab>
+                        <versions-tab :doc="doc" :may-access-file="mayAccessFile"></versions-tab>
                     </div>
                     <div class="tab" v-if="tab === 'comments'">
                         <comments-tab :doc="doc"></comments-tab>

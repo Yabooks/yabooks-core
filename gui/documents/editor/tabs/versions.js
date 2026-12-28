@@ -5,7 +5,7 @@
  */
 const VersionsTab = (
 {
-    props: [ "doc" ],
+    props: [ "doc", "mayAccessFile" ],
 
     template: `
         <div class="item">
@@ -28,8 +28,8 @@ const VersionsTab = (
                     <td>{{ version.mime_type || doc.mime_type || "" }}</td>
                     <td class="size">{{ formatSize(version.size) }}</td>
                     <td class="actions">
-                        <a class="button" :href="downloadUrl(version)" download :title="$filters.translate('documents.editor.versions.download')">&#x2B07;&#xFE0F;</a>
-                        <button class="delete" v-if="!doc.posted" @click="remove(version)" :title="$filters.translate('documents.editor.versions.delete')">&#x2715;</button>
+                        <a class="button" v-if="mayAccessFile" :href="downloadUrl(version)" download :title="$filters.translate('documents.editor.versions.download')">&#x2B07;&#xFE0F;</a>
+                        <button class="delete" v-if="mayAccessFile && !doc.posted" @click="remove(version)" :title="$filters.translate('documents.editor.versions.delete')">&#x2715;</button>
                     </td>
                 </tr>
                 <tr v-if="loaded && !versions.length">

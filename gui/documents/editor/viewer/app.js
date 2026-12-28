@@ -10,6 +10,7 @@ const app = Vue.createApp(
             _id: null,
             file_name: "",
             mime_type: "",
+            access_denied: false,
             has_binary: false,
             annotations_supported: false,
             annotations: [],
@@ -52,7 +53,8 @@ const app = Vue.createApp(
             this._id = doc_id;
             this.file_name = doc.data.name ?? doc.data.mime_type ?? "";
             this.mime_type = doc.data.mime_type ?? "";
-            this.has_binary = doc.data.has_binary !== false;
+            this.access_denied = !!doc.data.access_denied;
+            this.has_binary = doc.data.has_binary !== false && !this.access_denied;
             this.annotations_supported = doc.data.annotations_supported;
             this.annotations = doc.data.annotations ?? [];
             this.pages = doc.data.pages;

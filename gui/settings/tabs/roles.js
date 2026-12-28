@@ -47,7 +47,7 @@ const RolesTab = (
                                         </td>
                                         <td>
                                             <button v-for="action in entry.actions.filter(action => !standardActions.includes(action))" class="toggle named"
-                                                :class="state(entry, action)" :disabled="!canWrite" @click="cycle(entry, action)">
+                                                :class="state(entry, action)" :disabled="!canWrite || isImplied(entry, action)" @click="cycle(entry, action)">
                                                 {{ $settings.actionLabel(action) }} {{ symbol(entry, action) }}
                                             </button>
                                         </td>
@@ -60,6 +60,7 @@ const RolesTab = (
                             <span><span class="toggle deny">&#10005;</span> {{ $filters.translate("settings.roles.deny-hint") }}</span>
                             <span><span class="toggle">–</span> {{ $filters.translate("settings.roles.not-granted") }}</span>
                         </div>
+                        <p class="hint">{{ $filters.translate("settings.roles.classification-hint") }}</p>
                         <p class="hint">{{ $filters.translate("settings.roles.scope-hint") }}</p>
                     </template>
                 </div>
@@ -131,18 +132,24 @@ const RolesTab = (
 
         state(entry, action)
         {
-            return this.permissions[`${entry.object}|${action}`] ?? "";
+            return this.isImplied(entry, action) ? "deny" : this.permissions[`${entry.object}|${action}`] ?? "";
+        },
+
+        // areas with levels (e.g. classifications): denying a level also denies all higher ones
+        isImplied(entry, action)
+        {
+            return !!entry.levels && entry.actions.slice(0, entry.actions.indexOf(action)).some(lower => this.permissions[`${entry.object}|${lower}`] === "deny");
         },
 
         symbol(entry, action)
         {
-            return { allow: "✓", deny: "✕" }[this.state(entry, action)] ?? "–";
+            return { allow: "✓", deny: "✕" }[this.state(entry, action)] ?? (entry.levels ? "✓" : "–"); // levels are allowed unless denied
         },
 
-        // cycles not granted -> allowed -> denied -> not granted; allowing to write or delete also allows to read
+        // cycles not granted -> allowed -> denied -> not granted (areas with levels can only be denied); allowing to write or delete also allows to read
         cycle(entry, action)
         {
-            const key = `${entry.object}|${action}`, next = { "": "allow", allow: "deny", deny: "" }[this.state(entry, action)];
+            const key = `${entry.object}|${action}`, next = { "": entry.levels ? "deny" : "allow", allow: "deny", deny: "" }[this.state(entry, action)];
             const permissions = { ...this.permissions };
 
             if(next)

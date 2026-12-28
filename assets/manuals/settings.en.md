@@ -94,6 +94,7 @@ A role defines **what** may be done; **where** it applies is chosen when the rol
 * The matrix lists all areas – *business data* such as documents, general ledger & balances, ledger accounts, cost centers, business profile; *shared data and administration* such as people & organizations, tax codes, users, settings, logs and full backups; and the areas of installed apps.
 * Click a cell to switch between *not granted*, *allowed* ✓ and *denied* ✕. Besides **Read**, **Write** and **Delete**, some areas have **other actions**, e.g. *record* (post ledger transactions), *lock period* and *unlock period* for the general ledger, or *use* for YaCob AI.
 * A **denied** permission overrides permissions granted by other roles.
+* *Files of documents by classification* is allowed for everybody who may access documents, and can only be **denied** ✕. Denying a classification also denies all higher ones, e.g. *secret* also *top secret*. The file, its preview, thumbnail and versions can then neither be seen nor changed, and the document cannot be deleted or reclassified. Its data and ledger transactions stay visible, as balances would be wrong otherwise. Apps can always access the files of their own documents. To withdraw it from a single user, add an [exception](#assigning-access).
 
 Administration areas only take effect when a role is assigned for *everything*.
 
