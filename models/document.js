@@ -1,6 +1,7 @@
 const mongoose = require("../services/connector.js"), path = require("node:path"), fs = require("node:fs").promises;
 const { randomUUID: uuid } = require("crypto"), os = require("os");
 const { locksOf, assertChangeAllowed, classifyPath, PeriodLockError } = require("../services/period-lock.js");
+const { assertReferences, assertBalanced } = require("../services/document-references.js");
 const registerAuditLog = require("../services/audit-log.js");
 
 // document dates and posting dates are calendar days without time zone, stored as midnight UTC: strings are taken by the
@@ -85,7 +86,7 @@ const LedgerTransaction = (function()
         tax_sub_code_base: String,
         tax_percent: mongoose.Schema.Types.Decimal128,
 
-        override_business_partner:  { type: mongoose.Schema.Types.ObjectId, ref: "Business", required: false },
+        override_business_partner:  { type: mongoose.Schema.Types.ObjectId, ref: "Identity", required: false },
         business_partner_tax_number: String, // VAT number, TIN, etc used by the business partner
 
         due_date: Date,
@@ -168,6 +169,7 @@ const noTaxOnAlternateLedgerValidation = function(transactions)
 };
 
 // enforces the period lock of businesses (see services/period-lock.js) on every way a document can be written through this model
+// along with the rules on posted documents and references to other records (see services/document-references.js)
 const registerPeriodLock = (schema) =>
 {
     const { Business } = require("./business.js");
@@ -184,18 +186,29 @@ const registerPeriodLock = (schema) =>
         };
     };
 
-    const stateOf = (doc) => doc && { business: doc.business, posted: doc.posted === true, ledger_transactions: doc.ledger_transactions ?? [] };
+    const fieldsOfState = [ "business", "posted", "ledger_transactions", "cost_transactions" ], projection = fieldsOfState.join(" ");
+    const stateOf = (doc) => doc && { business: doc.business, posted: doc.posted === true,
+        ledger_transactions: doc.ledger_transactions ?? [], cost_transactions: doc.cost_transactions ?? [] };
+
+    // everything that has to hold for a document being inserted (before is null) or changed
+    const assertAllowed = async (before, after, getLocks, changesLedger = true) =>
+    {
+        await assertChangeAllowed(before, after, getLocks);
+        if(after.posted && (changesLedger || !before?.posted))
+            assertBalanced(after);
+        await assertReferences(before, after);
+    };
 
     // state of not yet cast input (update payloads, documents to insert) as it would be stored, i.e. after setters and casting
     const castState = (model, input) =>
     {
         const fields = {};
-        for(let field of [ "business", "posted", "ledger_transactions" ])
+        for(let field of fieldsOfState)
             if(input?.[field] !== undefined)
                 fields[field] = input[field];
 
         const doc = new model(fields);
-        const error = doc.validateSync([ "business", "posted", "ledger_transactions" ]);
+        const error = doc.validateSync(fieldsOfState);
         if(error && Object.values(error.errors ?? {}).some(e => e.name === "CastError"))
             throw error;
 
@@ -205,15 +218,15 @@ const registerPeriodLock = (schema) =>
     // inserting or updating a single document
     schema.pre("save", async function()
     {
-        const before = this.isNew ? null : await this.constructor.findOne({ _id: this._id }, "business posted ledger_transactions").lean();
-        await assertChangeAllowed(stateOf(before), stateOf(this.toObject({ getters: false })), lockLookup());
+        const before = this.isNew ? null : await this.constructor.findOne({ _id: this._id }, projection).lean();
+        await assertAllowed(stateOf(before), stateOf(this.toObject({ getters: false })), lockLookup(), this.isNew || this.isModified("ledger_transactions"));
     });
 
     schema.pre("insertMany", async function(docs)
     {
         const getLocks = lockLookup();
         for(let doc of [].concat(docs ?? []))
-            await assertChangeAllowed(null, castState(this, doc), getLocks);
+            await assertAllowed(null, castState(this, doc), getLocks);
     });
 
     // updates by query: the resulting state is derived from posted, business and ledger_transactions being replaced as a whole;
@@ -223,7 +236,8 @@ const registerPeriodLock = (schema) =>
         const update = this.getUpdate() ?? {};
         const isReplacement = [ "replaceOne", "findOneAndReplace" ].includes(this.op);
 
-        const whole = {}; // replaced top level fields: posted, business, ledger_transactions
+        const whole = {}; // replaced top level fields: posted, business, ledger_transactions, cost_transactions
+        const parts = []; // changes of single cost or ledger transactions: [ field, position, values ]
         let partial = false;
 
         for(let [ key, value ] of Object.entries(update))
@@ -233,19 +247,25 @@ const registerPeriodLock = (schema) =>
 
             for(let [ path, fieldValue ] of fields)
             {
-                const kind = classifyPath(path);
+                const kind = path === "cost_transactions" ? "whole" : classifyPath(path);
                 if(kind === "whole" && (!operator || operator === "$set" || operator === "$setOnInsert"))
                     whole[path] = fieldValue;
-                else if(kind)
+                else if(kind && path !== "cost_transactions")
                     partial = true;
+                else if(!operator || operator === "$set") // e.g. cost_transactions.0.cost_center
+                {
+                    const [ , root, position, field ] = /^(cost_transactions|ledger_transactions)\.(\d+)(?:\.(\w+))?$/.exec(path) ?? [];
+                    if(root)
+                        parts.push([ root, position, field ? { [field]: fieldValue } : fieldValue ]);
+                }
             }
         }
 
-        if(!isReplacement && !partial && !Object.keys(whole).length)
+        if(!isReplacement && !partial && !parts.length && !Object.keys(whole).length)
             return; // nothing relevant to the ledger is changed
 
         const getLocks = lockLookup();
-        const matches = await this.model.find(this.getFilter(), "business posted ledger_transactions").lean();
+        const matches = await this.model.find(this.getFilter(), projection).lean();
         const affected = [ "updateOne", "findOneAndUpdate", "replaceOne", "findOneAndReplace" ].includes(this.op) ? matches.slice(0, 1) : matches;
 
         // unchanged fields are taken over as stored, replaced ones as they would be stored
@@ -254,15 +274,25 @@ const registerPeriodLock = (schema) =>
             const replaced = castState(this.model, isReplacement ? { business: before?.business, ...update } : whole);
             const has = (field) => isReplacement || whole[field] !== undefined;
 
+            const list = (field) =>
+            {
+                const result = has(field) ? replaced[field] : [ ...before?.[field] ?? [] ];
+                for(let [ root, position, values ] of parts)
+                    if(root === field)
+                        result.splice(Math.min(position, result.length), 1, { ...result[position], ...values });
+                return result;
+            };
+
             return {
                 business: has("business") ? replaced.business : before?.business,
                 posted: has("posted") ? replaced.posted : before?.posted === true,
-                ledger_transactions: has("ledger_transactions") ? replaced.ledger_transactions : before?.ledger_transactions ?? []
+                ledger_transactions: list("ledger_transactions"),
+                cost_transactions: list("cost_transactions")
             };
         };
 
         if(!affected.length && this.getOptions().upsert)
-            return await assertChangeAllowed(null, castState(this.model, { ...this.getFilter(), ...whole }), getLocks);
+            return await assertAllowed(null, castState(this.model, { ...this.getFilter(), ...whole }), getLocks);
 
         for(let before of affected)
         {
@@ -271,7 +301,7 @@ const registerPeriodLock = (schema) =>
             if(partial && (before.posted || after.posted))
                 throw new PeriodLockError("posted documents only accept posted, business and ledger_transactions as a whole (e.g. via $set) when changing their ledger transactions");
 
-            await assertChangeAllowed(stateOf(before), after, getLocks);
+            await assertAllowed(stateOf(before), after, getLocks, isReplacement || whole.ledger_transactions !== undefined);
         }
     });
 
@@ -319,7 +349,7 @@ const Document = mongoose.model("Document", (function()
         internal_reference: String,
 
         external_reference: String,
-        business_partner: { type: mongoose.Schema.Types.ObjectId, ref: "Business" },
+        business_partner: { type: mongoose.Schema.Types.ObjectId, ref: "Identity" },
 
         name: String,
         mime_type: String,
@@ -338,7 +368,8 @@ const Document = mongoose.model("Document", (function()
         owned_by: { type: mongoose.Schema.Types.ObjectId, ref: "App" }
     });
 
-    const schema = new mongoose.Schema(schemaDefinition, { id: false, timestamps: { updatedAt: "last_updated_at" }, toJSON: { getters: true }, autoIndex: false });
+    const schema = new mongoose.Schema(schemaDefinition, { id: false, timestamps: { updatedAt: "last_updated_at" }, toJSON: { getters: true }, autoIndex: false,
+        optimisticConcurrency: true }); // saving fails with a VersionError if the document has been changed in the meantime
     schema.path("ledger_transactions").validate(debitCreditValidation, "debit credit difference");
     // TODO check if tax codes are valid
     schema.path("ledger_transactions").validate(assetValidation, "asset_alteration must be set iff asset is mentioned");

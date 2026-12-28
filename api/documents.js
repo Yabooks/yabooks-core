@@ -376,13 +376,16 @@ module.exports = function(api)
         {
             await req.permissions.requirePermission(req, "write", "documents", await req.permissions.businessOf(Document, req.params.id), res);
 
-            let doc = await Document.findOne({ _id: req.params.id }, "owned_by business posted");
+            let doc = await Document.findOne({ _id: req.params.id }, "owned_by business posted __v");
             if(!doc)
                 return res.status(404).send({ error: "not found" });
 
             const body = omit(req.body, "_id", "__v");
             if(Object.keys(body).some(key => key.startsWith("$")))
                 return res.status(400).send({ error: "bad request", details: "update operators are not allowed" });
+
+            if(body.posted !== undefined && typeof body.posted !== "boolean")
+                return res.status(400).send({ error: "bad request", details: "posted must be true or false" });
 
             if(body.owned_by !== undefined && !mayChangeOwner(req, doc.owned_by, body.owned_by))
                 return res.status(403).send({ error: "permission denied", details: "the owner of a document can only be changed by the app itself" });
@@ -409,7 +412,13 @@ module.exports = function(api)
                 await draft.validate([ "ledger_transactions" ]);
             }
 
-            await Document.updateOne({ _id: req.params.id }, { $set: body }, { runValidators: true });
+            // changes to the ledger are based on the state checked above, and must not be lost by or for concurrent ones
+            const changesLedger = Object.keys(body).some(key => /^(posted|business|ledger_transactions)(\.|$)/.test(key));
+            const { matchedCount } = await Document.updateOne({ _id: req.params.id, ...(changesLedger ? { __v: doc.__v ?? null } : {}) },
+                { $set: body, ...(changesLedger ? { $inc: { __v: 1 } } : {}) }, { runValidators: true });
+            if(!matchedCount)
+                return res.status(409).send({ error: "conflict", details: "the document has been changed in the meantime, please try again" });
+
             res.send({ success: true });
 
             App.callWebhooks("document.updated", { document_id: req.params.id }, doc.owned_by);

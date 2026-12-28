@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const { LedgerAccount } = require("../models/account.js"), { CostCenter, Article, Store } = require("../models/costcenter.js");
 const { Document, calendarDayParameter } = require("../models/document.js"), { Business } = require("../models/business.js"), { TaxCode } = require("../models/taxcode.js");
+const { Identity } = require("../models/identity.js");
 
 // pre-filter on the posting period, placed right after the business' match: only documents holding a ledger transaction
 // of the period are looked at, read along the index on business, posted and posting date; the ledger transactions are
@@ -654,9 +655,9 @@ module.exports = function(api)
                     ...(tax_sub_code_prefix ? [ { [`ledger_transactions.${subCodeField}`]: { $regex: `^${escapeRegex(tax_sub_code_prefix)}` } } ] : []),
                     ...date_conditions
                 ] } },
-                { $lookup: { from: Business.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "partner" } },
+                { $lookup: { from: Identity.collection.collectionName, localField: "business_partner", foreignField: "_id", as: "partner" } },
                     { $unwind: { path: "$partner", preserveNullAndEmptyArrays: true } },
-                { $lookup: { from: Business.collection.collectionName, localField: "ledger_transactions.override_business_partner", foreignField: "_id", as: "override_partner" } },
+                { $lookup: { from: Identity.collection.collectionName, localField: "ledger_transactions.override_business_partner", foreignField: "_id", as: "override_partner" } },
                     { $unwind: { path: "$override_partner", preserveNullAndEmptyArrays: true } },
                 { $set: {
                     document_id: "$_id",
@@ -664,7 +665,7 @@ module.exports = function(api)
                     posting_date: "$ledger_transactions.posting_date",
                     external_reference: "$external_reference",
                     account: "$ledger_transactions.account",
-                    business_partner_name: { $ifNull: [ "$override_partner.name", "$partner.name" ] },
+                    business_partner_name: { $ifNull: [ "$override_partner.full_name", "$partner.full_name" ] },
                     business_partner_tax_number: "$ledger_transactions.business_partner_tax_number",
                     tax_sub_code: `$ledger_transactions.${subCodeField}`,
                     tax_percent: "$ledger_transactions.tax_percent",

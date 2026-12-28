@@ -5,6 +5,9 @@ const { Document } = require("../models/document.js");
 const { LedgerAccount } = require("../models/account.js");
 const { Identity } = require("../models/identity.js");
 
+// business of an asset; ledger transactions of other businesses must not count for it
+const businessOfAsset = async (id) => (await Asset.findOne({ _id: id }, "business").lean())?.business;
+
 module.exports = function(api)
 {
     /**
@@ -187,7 +190,7 @@ module.exports = function(api)
 
             res.send(await req.paginatedAggregatePipelineWithFilters(Document,
             [
-                { $match: { posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
+                { $match: { business: await businessOfAsset(req.params.id), posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
                 { $unwind: "$ledger_transactions" },
                 { $match: {
                     "ledger_transactions.asset": new req.ObjectId(req.params.id),
@@ -263,7 +266,7 @@ module.exports = function(api)
 
             res.send(await req.paginatedAggregatePipelineWithFilters(Document,
             [
-                { $match: { posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
+                { $match: { business: await businessOfAsset(req.params.id), posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
                 { $unwind: "$ledger_transactions" },
                 { $match: { $and: [
                     { "ledger_transactions.asset": new req.ObjectId(req.params.id) },
@@ -332,7 +335,7 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "assets", await req.permissions.businessOf(Asset, req.params.id), res);
 
             let [ result ] = await Document.aggregate([
-                { $match: { posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
+                { $match: { business: await businessOfAsset(req.params.id), posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
                 { $unwind: "$ledger_transactions" },
                 { $match: {
                     "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id),
@@ -391,7 +394,7 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "read", "assets", await req.permissions.businessOf(Asset, req.params.id), res);
 
             let [ result ] = await Document.aggregate([
-                { $match: { posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
+                { $match: { business: await businessOfAsset(req.params.id), posted: true, "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) } }, // only documents referencing the asset, via index
                 { $unwind: "$ledger_transactions" },
                 { $match: { $and: [
                     { "ledger_transactions.asset": new mongoose.Types.ObjectId(req.params.id) },

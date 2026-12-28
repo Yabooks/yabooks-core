@@ -30,7 +30,7 @@ const TOOL_INSTRUCTIONS = `You have tools that call the YaBooks ERP API on behal
   An identity owns one or more businesses; all accounting data (ledger, accounts, documents, balances, open items, tax) belongs to a business.
 - To find a business by name: search the identities (GET /api/v1/identities, e.g. filters \`{"q": "{\\"full_name\\": {\\"$regex\\": \\"acme\\", \\"$options\\": \\"i\\"}}"}\`),
   then list that identity's businesses (GET /api/v1/identities/{identity_id}/businesses) and use the business \`_id\` for all /api/v1/businesses/{id}/... endpoints.
-  Never pass an identity ID where a business ID is expected. Fields named business_partner reference business IDs, too.
+  Never pass an identity ID where a business ID is expected. Fields named business_partner reference identity IDs.
 - If a search returns several plausible matches, ask the user which one is meant instead of picking one. If it returns nothing, say so; do not invent data.
 
 ## Lists, filters and pagination

@@ -238,9 +238,16 @@ let app = Vue.createApp(
             if(record.account?.track_open_items && record.open_amount != null && Math.abs(num(record.open_amount)) >= .01)
                 tags.add(Math.abs(num(record.open_amount) - num(record.amount)) < .01 ? "open" : "partly-open");
 
-            for(let relation of record.open_item_relations ?? [])
-                if(settled[relation.type])
-                    tags.add(relation.allocated_by_this ? relation.type : settled[relation.type]);
+            // settlements that were canceled themselves (e.g. a payment) add up to zero and do not settle the record anymore
+            const relations = record.open_item_relations ?? [];
+            const settledAmount = (type) => relations.filter(relation => relation.type === type && !relation.allocated_by_this)
+                .reduce((sum, relation) => sum + num(relation.amount), 0);
+
+            for(let relation of relations)
+                if(relation.allocated_by_this && settled[relation.type])
+                    tags.add(relation.type);
+                else if(settled[relation.type] && (relation.type === "cancelation" || Math.abs(settledAmount(relation.type)) >= .01))
+                    tags.add(settled[relation.type]);
 
             // the ledger transaction holding accrual_of is an accrual of the (accrued) ledger transaction referenced there
             if(record.accrual_of)
