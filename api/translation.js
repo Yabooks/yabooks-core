@@ -239,7 +239,7 @@ module.exports = function(api)
             await req.permissions.requirePermission(req, "write", "translations", null, res);
 
             assertNoOperators(req.body);
-            await FieldTranslation.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v") });
+            await FieldTranslation.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v") }, { runValidators: true });
             res.send({ success: true });
         }
         catch(x) { next(x) }

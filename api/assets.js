@@ -452,7 +452,7 @@ module.exports = function(api)
 
             // assets stay within their business; operators like $set would get around that
             assertNoOperators(req.body);
-            await Asset.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v", "business") });
+            await Asset.updateOne({ _id: req.params.id }, { $set: omit(req.body, "_id", "__v", "business") }, { runValidators: true });
             res.send({ success: true });
         }
         catch(x) { next(x) }

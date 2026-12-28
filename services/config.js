@@ -1,4 +1,4 @@
-const crypto = require("node:crypto");
+const crypto = require("node:crypto"), { mongoUri } = require("./mongo-uri.js");
 
 // configuration from environment variables; the lower case names are the original ones (still used by the desktop app),
 // the upper case ones are the conventional names documented in the readme
@@ -8,17 +8,6 @@ const port = () => process.env.PORT || process.env.port || 0;
 
 /** network interface the server listens on; the desktop app only listens on the loopback interface */
 const host = () => process.env.HOST || process.env.host || undefined;
-
-/** mongodb connection string */
-const mongoUri = () =>
-{
-    if(process.env.MONGODB_URI)
-        return process.env.MONGODB_URI;
-
-    const credentials = process.env.mongo_user ?
-        `${encodeURIComponent(process.env.mongo_user)}:${encodeURIComponent(process.env.mongo_pass ?? "")}@` : "";
-    return `mongodb://${credentials}${process.env.mongo_host || "localhost"}:${process.env.mongo_port || 27017}/`;
-};
 
 /** interprets an environment variable, which is always a string, as a boolean: "false", "0", "null" etc. mean false */
 const isEnabled = (value) => ![ "", "0", "false", "null", "undefined", "no", "off" ].includes(String(value ?? "").trim().toLowerCase());
