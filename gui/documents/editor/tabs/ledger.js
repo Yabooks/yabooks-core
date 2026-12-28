@@ -129,21 +129,21 @@ const LedgerTab = (
         <div class="item">
             <h3>{{ $filters.translate(alternate ? "documents.editor.alternate-ledger-transactions" : "documents.editor.gl-transactions") }}</h3>
             <p v-if="alternate" class="note">{{ $filters.translate("documents.editor.alternate-ledger-note") }}</p>
-            <table class="records">
+            <table class="records ledger">
                 <tr>
                     <th class="date">{{ $filters.translate("documents.editor.booking-date") }}</th>
                     <th v-if="alternate">{{ $filters.translate("documents.editor.alternate-ledger") }}</th>
                     <th>{{ $filters.translate("documents.editor.account") }}</th>
                     <th>{{ $filters.translate("documents.editor.text") }}</th>
                     <th class="amount">{{ $filters.translate("documents.editor.amount") }}</th>
-                    <th v-if="!alternate">{{ $filters.translate("documents.editor.tax-code") }}</th>
+                    <th v-if="!alternate" class="tax-code">{{ $filters.translate("documents.editor.tax-code") }}</th>
                     <th class="actions" />
                 </tr>
                 <tr v-for="tx in records" :key="rowKey(tx)" :class="referenceClass(tx)">
-                    <td class="date">
+                    <td class="date" :data-label="$filters.translate('documents.editor.booking-date')">
                         <input type="date" v-model="tx.posting_date" required />
                     </td>
-                    <td v-if="alternate">
+                    <td v-if="alternate" :data-label="$filters.translate('documents.editor.alternate-ledger')">
                         <select v-model="tx.alternate_ledger" required :class="{ invalid: !isRegistered(tx.alternate_ledger) }">
                             <option value="" disabled>{{ $filters.translate("documents.editor.select-alternate-ledger") }}</option>
                             <option v-if="tx.alternate_ledger && !isRegistered(tx.alternate_ledger)" :value="tx.alternate_ledger" disabled>
@@ -152,18 +152,18 @@ const LedgerTab = (
                             <option v-for="name in registeredLedgers" :value="name">{{ name }}</option>
                         </select>
                     </td>
-                    <td>
+                    <td :data-label="$filters.translate('documents.editor.account')">
                         <searchable-dropdown v-model:selected="tx.account" @emptied="tx.account = null"
                             value="_id" label="description" :options="options.accounts" :autoSelectFirstMatch="true"
                             :placeholder="$filters.translate('documents.editor.search-account')" />
                     </td>
-                    <td>
+                    <td :data-label="$filters.translate('documents.editor.text')">
                         <input type="text" v-model="tx.text" />
                     </td>
-                    <td class="amount">
+                    <td class="amount" :data-label="$filters.translate('documents.editor.amount')">
                         <currency-input v-model="tx.amount" :currency="options.currency" locale="de-AT"></currency-input>
                     </td>
-                    <td v-if="!alternate">
+                    <td v-if="!alternate" class="tax-code" :data-label="$filters.translate('documents.editor.tax-code')">
                         <tax-code-selector :tax_codes="options.tax_codes"
                             v-model:tax_code="tx.tax_code" v-model:tax_code_base="tx.tax_code_base"
                             v-model:tax_sub_code="tx.tax_sub_code" v-model:tax_sub_code_base="tx.tax_sub_code_base"

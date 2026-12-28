@@ -103,14 +103,14 @@ main
         border: 0;
         height: 100%;
         position: absolute;
-        width: min(650px, calc(100% - 800px));
+        width: min(650px, calc(100% - 950px));
     }
 
     main #tabs
     {
         top: 0;
         right: 0;
-        left: min(650px, calc(100% - 800px));
+        left: min(650px, calc(100% - 950px));
         width: auto;
         max-width: none;
         height: 100%;
@@ -432,22 +432,23 @@ main #tabs
     width: 100%;
 }
 
-/* Tax code section styling */
-.tab .item td span:has(input[type="checkbox"][title="is tax base"])
+/* Tax code: checkbox (tax base) and selector on the same line */
+.tab .item td.tax-code > span
 {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-.tab .item td span:has(input[type="checkbox"][title="is tax base"]) input[type="checkbox"]
+.tab .item td.tax-code > span input[type="checkbox"]
 {
     flex-shrink: 0;
 }
 
-.tab .item td span:has(input[type="checkbox"][title="is tax base"]) span[style*="position: relative"]
+.tab .item td.tax-code > span span[style*="position: relative"]
 {
     flex: 1;
+    min-width: 0;
 }
 
 /* Input/value + action button on the same line (e.g. Link, File rows) */
@@ -1340,7 +1341,7 @@ main #tabs
     text-align: left;
 }
 
-/* phones: form-like tables put the label above its input, wider tables scroll within their card */
+/* phones: form-like tables put the label above its input */
 @media screen and (max-width: 600px)
 {
     .tab { padding-left: 0 !important; padding-right: 0 !important; }
@@ -1349,7 +1350,82 @@ main #tabs
     .tab .item table.form > tbody > tr > td, .tab .item table.form > tr > td { display: block; width: auto; padding: 4px 0; }
     .tab .item table.form > tr > td:first-child, .tab .item table.form > tbody > tr > td:first-child { width: auto; }
     .tab .item input, .tab .item select { max-width: 100%; }
+}
 
-    /* ledger and cost transactions: keep the inputs wide enough to be read */
-    .tab .item table.records:not(.links):not(.versions) { min-width: 720px; }
+/* Ledger records: date, amount and actions only take the space they need, the other columns share the rest */
+@media screen and (min-width: 901px)
+{
+    .tab .item table.records.ledger
+    {
+        table-layout: fixed;
+    }
+
+    .tab .item table.records.ledger th.date
+    {
+        width: 116px;
+    }
+
+    .tab .item table.records.ledger th.amount
+    {
+        width: 114px;
+    }
+
+    .tab .item table.records.ledger th.tax-code
+    {
+        width: 23%;
+    }
+}
+
+/* Small screens: each ledger or cost record is a block with labeled fields, as its columns do not fit next to each other */
+@media screen and (max-width: 900px)
+{
+    .tab .item table.records:not(.links):not(.versions), .tab .item table.records:not(.links):not(.versions) tbody
+    {
+        display: block;
+    }
+
+    .tab .item table.records:not(.links):not(.versions) tr
+    {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        padding: 8px 0;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .tab .item table.records:not(.links):not(.versions) tr:has(th)
+    {
+        display: none;
+    }
+
+    .tab .item table.records:not(.links):not(.versions) tr td
+    {
+        width: auto;
+        padding: 4px 6px;
+        text-align: left;
+        grid-column: 1 / -1;
+    }
+
+    .tab .item table.records:not(.links):not(.versions) td:is(.date, .amount, .quantity, .budget)
+    {
+        grid-column: auto;
+    }
+
+    /* date and amount are shown side by side at the top */
+    .tab .item table.records:not(.links):not(.versions) td.date { order: -2; }
+    .tab .item table.records:not(.links):not(.versions) td.amount { order: -1; }
+
+    .tab .item table.records:not(.links):not(.versions) tr td:is(.amount, .actions)
+    {
+        text-align: right;
+    }
+
+    .tab .item table.records:not(.links):not(.versions) td[data-label]::before
+    {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 2px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-secondary);
+    }
 }
