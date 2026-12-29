@@ -1,6 +1,7 @@
 const multer = require("multer");
 // uploads are analyzed by the model and kept in memory meanwhile, so their size is limited
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 20, fieldSize: 5 * 1024 * 1024 } });
+const MAX_UPLOAD_SIZE = 20 * 1024 * 1024; // of a single file as well as of all files together
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_SIZE, files: 10, fields: 20, fieldSize: 5 * 1024 * 1024 } });
 
 const { generateText, stepCountIs, experimental_createMCPClient: createMCPClient, tool, jsonSchema } = require("ai");
 const { getOpenApiTools } = require("../services/mcp.js");
@@ -136,6 +137,16 @@ function transcript(input, generated)
         : m);
 }
 
+/** content of a message (text or parts) followed by the uploaded files */
+function withFiles(content, files)
+{
+    const parts = typeof content === "string" ? [ { type: "text", text: content } ] : Array.isArray(content) ? content : [];
+
+    return [ ...parts, ...files.map(file => file.mimetype.startsWith("image/")
+        ? { type: "image", image: file.buffer, mediaType: file.mimetype }
+        : { type: "file", data: file.buffer, mediaType: file.mimetype }) ];
+}
+
 module.exports = function(api)
 {
     /**
@@ -152,7 +163,8 @@ module.exports = function(api)
      *       `pendingApprovals`. The client must show these to the user, append the returned
      *       `messages` to its conversation history, and re-post the request including an
      *       `approvals` array with the user's decisions.
-     *       Supports an optional file upload (image, PDF, or text) attached to the last user message.
+     *       Supports optional file uploads (images, PDFs, or text) attached to the last user message:
+     *       up to 10 files of 20 MB in total, in form fields of any name.
      *     tags:
      *      - yacob
      *     requestBody:
@@ -253,18 +265,14 @@ module.exports = function(api)
             const system = params.messages.filter(m => m.role === "system").map(m => m.content).join("\n");
             const messages = params.messages.filter(m => m.role !== "system");
 
-            // file upload: attach to the last user message as a file/image part
+            // file uploads: attach to the last user message as file/image parts
             if(req.files?.length)
             {
-                const last = messages[messages.length - 1];
-                const file = req.files[0];
+                if(req.files.reduce((size, file) => size + file.size, 0) > MAX_UPLOAD_SIZE)
+                    return res.status(413).json({ success: false, message: "the uploaded files are too large" });
 
-                last.content = [
-                    { type: "text", text: typeof last.content === "string" ? last.content : "" },
-                    file.mimetype.startsWith("image/")
-                        ? { type: "image", image: file.buffer, mediaType: file.mimetype }
-                        : { type: "file", data: file.buffer, mediaType: file.mimetype }
-                ];
+                const last = messages[messages.length - 1];
+                last.content = withFiles(last.content, req.files);
             }
 
             // user decisions for pending approvals from a previous request:
@@ -475,3 +483,5 @@ module.exports = function(api)
         catch(x) { next(x) }
     });
 };
+
+module.exports.withFiles = withFiles;
