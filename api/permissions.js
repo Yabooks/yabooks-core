@@ -141,7 +141,7 @@ module.exports = function(api)
      *     summary: Check if the current request may perform an action
      *     description: >-
      *       Lets apps check permissions for their own areas, e.g. whether the user of the session may release payslips.
-     *       Allowed if either the app or the user of the session is allowed.
+     *       If a user session is attached to the app's token, only the permissions of the user matter, otherwise those of the app.
      *     tags:
      *       - permissions
      *     requestBody:
@@ -185,7 +185,7 @@ module.exports = function(api)
      *   get:
      *     summary: Get what the current session may do
      *     description: >-
-     *       Evaluates the permission catalog for the current request (user and/or app), e.g. to show or hide parts of
+     *       Evaluates the permission catalog for the current request (user, or app if it does not act on behalf of a user), e.g. to show or hide parts of
      *       the user interface. Business areas are evaluated for the given business, or else for all businesses.
      *     tags:
      *       - session

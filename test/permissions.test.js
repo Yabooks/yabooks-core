@@ -61,3 +61,25 @@ test("users allowed to manage users cannot take over administrators", async () =
     expect(await as(token, "DELETE", `/api/v1/users/${admin._id}/mfa`)).toBe(403);
     expect(await signIn(`admin-${id}@yabooks.test`, password)).toBeTruthy();
 });
+
+test("apps acting on behalf of a user are limited to the permissions of that user", async () =>
+{
+    const other = await setupBusiness("Other business"), redirect_uri = "http://localhost/login/oauth", id = unique();
+    const app = await ok("POST", "/api/v1/apps", { name: `app-${id}`, bundle_id: `test.${id}`, redirect_uris: [ redirect_uri ], role: "admin", scope: "*" });
+
+    const user = await ok("POST", "/api/v1/users", { email: `clerk-${id}@yabooks.test`, password: "yabooks-test-3" });
+    await ok("PUT", `/api/v1/users/${user._id}/access`, { exceptions: [ { scope: `business::${business.id}`, object: "documents", action: "read", effect: "allow" } ] });
+
+    // sign in to the app
+    const url = process.env.YABOOKS_TEST_URL, { user_token } = (await api("POST", "/api/v1/session", { email: `clerk-${id}@yabooks.test`, password: "yabooks-test-3" }, "none")).body;
+    const redirect = async (path) => new URL((await fetch(url + path, { redirect: "manual", headers: { cookie: `user_token=${user_token}` } })).headers.get("location"), url);
+    const login = await redirect(`/oauth/auth?response_type=code&client_id=${app._id}&redirect_uri=${encodeURIComponent(redirect_uri)}`);
+    const callback = await redirect(`/oauth/code?context_token=${login.searchParams.get("context_token")}`);
+    const { token } = (await api("POST", "/oauth/token", { code: callback.searchParams.get("code"), client_secret: app.secret }, "none")).body;
+    const { token: appToken } = (await api("POST", `/api/v1/apps/${app._id}/session`, { secret: app.secret }, "none")).body;
+
+    const status = async (token, business) => (await fetch(`${url}/api/v1/businesses/${business.id}/documents`, { headers: { authorization: `Bearer ${token}` } })).status;
+    expect(await status(token, business)).toBe(200);
+    expect(await status(token, other)).toBe(403);
+    expect(await status(appToken, other)).toBe(200); // on its own behalf
+});
