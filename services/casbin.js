@@ -63,7 +63,7 @@ async function createEnforcer()
 }
 
 /**
- * returns the subjects acting in a request: the user of the session and/or the app
+ * returns the subjects acting in a request: the user of the session, or the app if it does not act on behalf of a user
  * @param {Express.Request} req
  * @returns {Promise<string[]>}
  */
@@ -82,7 +82,8 @@ async function subjectsOf(req)
             subjects.push(subjectOfUser(user));
     }
 
-    if(req?.auth?.app_id)
+    // an app acting on behalf of a user must not let that user do more than permitted
+    else if(req?.auth?.app_id)
         subjects.push(subjectOfApp(req.auth.app_id));
 
     return subjects;
@@ -91,9 +92,8 @@ async function subjectsOf(req)
 /**
  * checks if the request may perform an action on an object
  *
- * An app may act on its own permissions. If it holds a token with a user session attached (oauth flow), it may also
- * do whatever that user may do, even if the app itself is not authorized to. A request is therefore allowed if either
- * its app or its user is allowed.
+ * An app may act on its own permissions, using its own token. If it uses a token with a user session attached (oauth
+ * flow), it acts on behalf of that user, so only the permissions of the user matter, not the ones of the app.
  *
  * @param {Express.Request} req
  * @param {string} action e.g. "read", "write", "delete" or a named action such as "record"
