@@ -6,6 +6,9 @@ const fetch = require("node-fetch"), { FxRate, getConversionRate } = require("..
 
 const perEuro = { USD: 1.1, GBP: 0.85 }, date = "2024-05-02";
 
+// as the ECB responds: without a content-length header, and with an empty body if there is no rate
+const respond = (text) => ({ ok: true, headers: { get: () => null }, text: async () => text });
+
 beforeEach(() =>
 {
     jest.spyOn(FxRate, "findOne").mockReturnValue({ lean: async () => null });
@@ -13,7 +16,7 @@ beforeEach(() =>
     fetch.mockImplementation(async (url) =>
     {
         const rate = perEuro[url.match(/D\.([A-Z]{3})\.EUR/)[1]];
-        return { json: async () => ({ dataSets: [ { series: { "0:0:0:0:0": { observations: { 0: [ rate ] } } } } ] }) };
+        return respond(JSON.stringify({ dataSets: [ { series: { "0:0:0:0:0": { observations: { 0: [ rate ] } } } } ] }));
     });
 });
 
@@ -35,4 +38,23 @@ test("stored rates are not requested again", async () =>
 
     expect(await getConversionRate("USD", "GBP", date)).toBeCloseTo(0.85 / 1.1, 10);
     expect(fetch).not.toHaveBeenCalled();
+});
+
+test("the latest rate before is used for days without one", async () =>
+{
+    const published = fetch.getMockImplementation();
+    fetch.mockClear();
+    fetch.mockImplementation(async (url) => url.includes("startPeriod=2024-05-03") ? published(url) : respond(""));
+
+    expect(await getConversionRate("EUR", "USD", "2024-05-05")).toBeCloseTo(1.1, 10); // a Sunday
+    expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+test("currencies no longer quoted are not searched for endlessly", async () =>
+{
+    fetch.mockClear();
+    fetch.mockImplementation(async () => respond(""));
+
+    await expect(getConversionRate("EUR", "USD", date)).rejects.toThrow("could not get conversion rate");
+    expect(fetch.mock.calls.length).toBeLessThan(20);
 });
