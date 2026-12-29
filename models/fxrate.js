@@ -32,7 +32,10 @@ async function getConversionRate(baseCurrency, targetCurrency, date)
     return await getEuroConversionRate(targetCurrency, date) / await getEuroConversionRate(baseCurrency, date);
 }
 
-async function getEuroConversionRate(currency, date)
+// no rates are published on weekends and holidays, so the latest one before is used; but not if a currency is no longer quoted
+const MAX_DAYS_BACK = 14;
+
+async function getEuroConversionRate(currency, date, daysBack = MAX_DAYS_BACK)
 {
     if(!currency || !(/^[A-Z]{3}$/).test(currency))
         throw `${currency} is not a valid ISO currency code`;
@@ -59,12 +62,12 @@ async function getEuroConversionRate(currency, date)
             const response = await fetch(`https://data-api.ecb.europa.eu/service/data/EXR/D.${currency}.EUR.SP00.A` +
                 `?format=jsondata&startPeriod=${date}&endPeriod=${date}`);
 
-            if(response?.headers?.get("content-length") === "0") // no value available for date
+            const text = await response.text();
+            if(response.ok && !text.trim()) // no value available for date; there is no content-length header then
                 rate = null;
             else
             {
-                let body = await response.json();
-                let data = body.dataSets[0].series["0:0:0:0:0"].observations;
+                let data = JSON.parse(text).dataSets[0].series["0:0:0:0:0"].observations;
                 rate = data[Object.keys(data)[0]][0];
             }
 
@@ -75,13 +78,16 @@ async function getEuroConversionRate(currency, date)
 
         if(rate === null) // if no exchange rate is available for the requested date, use the value of the day before
         {
+            if(daysBack <= 0)
+                throw `no exchange rate within ${MAX_DAYS_BACK} days`;
+
             date = new Date(date);
             date.setDate(date.getDate() - 1);
 
             if(!date || !date.getTime() || date.getFullYear() < 1999)
                 throw "cannot get exchange rate for dates before 1999";
 
-            return await getEuroConversionRate(currency, date);
+            return await getEuroConversionRate(currency, date, daysBack - 1);
         }
 
         return rate;
